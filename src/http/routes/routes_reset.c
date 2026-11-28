@@ -88,7 +88,7 @@ static int reset_config_handler(struct http_client_ctx *client, enum http_data_s
 		return 0;
 	}
 
-	char response_buffer[96];
+	static char response_buffer[96];
 	int rc = openjbod_settings_reset_all();
 	if (rc != 0) {
 		LOG_ERR("Configuration reset failed: %d", rc);
