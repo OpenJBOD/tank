@@ -16,6 +16,7 @@
 
 #include "http/api_token.h"
 #include "http/auth.h"
+#include "http/cookie.h"
 #include "http/session.h"
 
 LOG_MODULE_REGISTER(tank_auth, LOG_LEVEL_INF);
@@ -25,7 +26,6 @@ int http_get_cookie(struct http_client_ctx *client, const char *name, char *out,
 	const struct http_header *headers = client->header_capture_ctx.headers;
 	size_t header_count = client->header_capture_ctx.count;
 	const char *cookie = NULL;
-	size_t name_len = strlen(name);
 
 	for (size_t i = 0; i < header_count; i++) {
 		if (strcasecmp(headers[i].name, "Cookie") == 0) {
@@ -37,28 +37,7 @@ int http_get_cookie(struct http_client_ctx *client, const char *name, char *out,
 		return -ENOENT;
 	}
 
-	/* Cookie: name1=value1; name2=value2 */
-	for (const char *p = cookie; p && *p;) {
-		while (*p == ' ') {
-			p++;
-		}
-		if (strncmp(p, name, name_len) == 0 && p[name_len] == '=') {
-			const char *v = p + name_len + 1;
-			const char *end = strchr(v, ';');
-			size_t vlen = end ? (size_t)(end - v) : strlen(v);
-
-			if (vlen >= out_len) {
-				return -ENOMEM;
-			}
-			memcpy(out, v, vlen);
-			out[vlen] = '\0';
-			return 0;
-		}
-		const char *semi = strchr(p, ';');
-
-		p = semi ? semi + 1 : NULL;
-	}
-	return -ENOENT;
+	return http_cookie_find(cookie, name, out, out_len);
 }
 
 int http_check_auth(struct http_client_ctx *client)

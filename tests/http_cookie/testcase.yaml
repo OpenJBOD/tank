@@ -1,0 +1,4 @@
+tests:
+  tank.http_cookie:
+    platform_allow: native_sim
+    tags: tank
