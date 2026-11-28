@@ -1,0 +1,4 @@
+tests:
+  tank.parse_util:
+    platform_allow: native_sim
+    tags: tank
