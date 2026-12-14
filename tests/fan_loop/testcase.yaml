@@ -1,0 +1,4 @@
+tests:
+  tank.fan_loop:
+    platform_allow: native_sim
+    tags: tank

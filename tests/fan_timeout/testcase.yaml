@@ -1,0 +1,4 @@
+tests:
+  tank.fan_timeout:
+    platform_allow: native_sim
+    tags: tank
