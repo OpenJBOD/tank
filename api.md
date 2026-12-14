@@ -216,7 +216,10 @@ Response:
   `stall` is computed, not latched: the fan is being driven (duty above 0) but no
   valid tach signal is seen. `fault` is `stall || drive_fail`. A stall flag with no fan
   connected is normal.
-- `control.mode` is `auto`, `external` or `calibrating`.
+- `control.mode` is `auto`, `external`, `external-expired` or `calibrating`.
+  `external-expired` means `use_external_fan_control` is enabled but no successful
+  `/api/fan/set` arrived within `fan_external_timeout_s`, so automatic control is
+  driving the fan.
 
 ## POST `/api/fan/set`
 Sets the fan drive directly. The body is form-encoded (not JSON):
@@ -231,6 +234,12 @@ duty=191
 
 `percent` is clamped to 0-100 and `duty` to 0-255. Automatic fan control overrides the
 value within one update interval unless `use_external_fan_control` is enabled.
+
+With `use_external_fan_control` enabled and `environment.fan_external_timeout_s`
+above 0, each successful call restarts the timeout. Once it elapses, automatic control
+takes over, however long the update interval is, until the next successful call. After a
+boot, automatic control runs until the first call. If no temperature sensor reads while
+automatic control has taken over, the fan runs at 100%. Nothing is written to flash.
 
 Response:
 ```json
@@ -331,6 +340,7 @@ Response:
   },
   "environment": {
     "use_external_fan_control": false,
+    "fan_external_timeout_s": 0,
     "fan_update_interval_ms": 5000,
     "fan_hysteresis_percent": 5,
     "primary_temp_source": 0,
@@ -360,6 +370,12 @@ Response:
 `environment.primary_temp_source`: preferred temperature probe — `0` = onboard
 DS18B20 (GPIO18), `1` = external/header DS18B20 (GPIO11). Fan control and the
 reported `active_source` fall back automatically if the selected probe is invalid.
+
+`environment.fan_external_timeout_s`: seconds without a successful `/api/fan/set`
+after which external fan control falls back to automatic control; `0` (default) never
+does, maximum `86400`. `POST /api/settings` answers 500 for an integer outside 0-86400,
+and 400 (`Invalid JSON body`) for a string, boolean, fraction or an integer outside the
+signed 32-bit range.
 
 `power.on_boot_delay` and `power.follow_usb_delay` are in seconds. `on_boot` runs once
 per MCU start, after `on_boot_delay`, and only ever turns the supply on. `follow_usb`

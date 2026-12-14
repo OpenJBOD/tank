@@ -278,6 +278,7 @@ static int fan_set_handler(struct http_client_ctx *client, enum http_data_status
 
 		int ret = emc2301_set_pwm_duty(duty_value);
 		if (ret == 0) {
+			fan_control_external_set();
 			snprintf(response_buffer, sizeof(response_buffer),
 				 "{"
 				 "\"status\":\"fan_set_success\","

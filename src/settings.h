@@ -103,6 +103,7 @@ enum temp_source {
 
 struct environment_settings {
 	bool use_external_fan_control;    /* If true, disable automatic fan control */
+	uint32_t fan_external_timeout_s;  /* Back to automatic after this long without a fan set; 0 = never */
 	uint32_t fan_update_interval_ms;  /* Fan control update interval in milliseconds */
 	uint8_t fan_hysteresis_percent;   /* Hysteresis to prevent oscillation */
 	uint8_t primary_temp_source;      /* enum temp_source: preferred probe */

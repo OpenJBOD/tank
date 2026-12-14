@@ -94,6 +94,7 @@ struct http_json {
 
 struct env_json {
 	bool use_external_fan_control;
+	int32_t fan_external_timeout_s;
 	int32_t fan_update_interval_ms, fan_hysteresis_percent, primary_temp_source;
 	struct curve_json fan_curve[5];
 	size_t fan_curve_count;
@@ -151,6 +152,7 @@ static const struct json_obj_descr http_descr[] = {
 
 static const struct json_obj_descr env_descr[] = {
 	JSON_OBJ_DESCR_PRIM(struct env_json, use_external_fan_control, JSON_TOK_TRUE),
+	JSON_OBJ_DESCR_PRIM(struct env_json, fan_external_timeout_s, JSON_TOK_NUMBER),
 	JSON_OBJ_DESCR_PRIM(struct env_json, fan_update_interval_ms, JSON_TOK_NUMBER),
 	JSON_OBJ_DESCR_PRIM(struct env_json, fan_hysteresis_percent, JSON_TOK_NUMBER),
 	JSON_OBJ_DESCR_PRIM(struct env_json, primary_temp_source, JSON_TOK_NUMBER),
@@ -247,6 +249,7 @@ static int settings_handler(struct http_client_ctx *client, enum http_data_statu
 			 "},"
 			 "\"environment\":{"
 			 "\"use_external_fan_control\":%s,"
+			 "\"fan_external_timeout_s\":%u,"
 			 "\"fan_update_interval_ms\":%u,"
 			 "\"fan_hysteresis_percent\":%u,"
 			 "\"primary_temp_source\":%u,"
@@ -293,6 +296,7 @@ static int settings_handler(struct http_client_ctx *client, enum http_data_statu
 			 current->http.https_port,
 			 current->http.use_custom_certificates ? "true" : "false",
 			 current->environment.use_external_fan_control ? "true" : "false",
+			 current->environment.fan_external_timeout_s,
 			 current->environment.fan_update_interval_ms,
 			 current->environment.fan_hysteresis_percent,
 			 current->environment.primary_temp_source,
@@ -379,6 +383,7 @@ static int settings_handler(struct http_client_ctx *client, enum http_data_statu
 			sj.http.https_port = current->http.https_port;
 			sj.http.use_custom_certificates = current->http.use_custom_certificates;
 			sj.environment.use_external_fan_control = current->environment.use_external_fan_control;
+			sj.environment.fan_external_timeout_s = current->environment.fan_external_timeout_s;
 			sj.environment.fan_update_interval_ms = current->environment.fan_update_interval_ms;
 			sj.environment.fan_hysteresis_percent = current->environment.fan_hysteresis_percent;
 			sj.environment.primary_temp_source = current->environment.primary_temp_source;
@@ -451,6 +456,7 @@ static int settings_handler(struct http_client_ctx *client, enum http_data_statu
 			if (parsed & SJ_ENVIRONMENT) {
 				environment_changed = true;
 				new_environment.use_external_fan_control = sj.environment.use_external_fan_control;
+				new_environment.fan_external_timeout_s = (uint32_t)sj.environment.fan_external_timeout_s;
 				new_environment.fan_update_interval_ms = (uint32_t)sj.environment.fan_update_interval_ms;
 				new_environment.fan_hysteresis_percent = (uint8_t)sj.environment.fan_hysteresis_percent;
 				new_environment.primary_temp_source = (uint8_t)sj.environment.primary_temp_source;
