@@ -1,0 +1,4 @@
+tests:
+  tank.routes_reset:
+    platform_allow: native_sim
+    tags: tank
