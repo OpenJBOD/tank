@@ -13,6 +13,7 @@
 #include "fan_calibrate.h"
 #include "fan_control.h"
 #include "http/auth.h"
+#include "parse_util.h"
 #include "settings.h"
 #include "temperature.h"
 
@@ -250,22 +251,16 @@ static int fan_set_handler(struct http_client_ctx *client, enum http_data_status
 		char *percent_param = strstr(post_payload_buf, "percent=");
 		uint8_t duty_value = 0;
 
-		if (duty_param) {
-			long v = strtol(duty_param + 5, NULL, 10);
+		long v;
 
-			if (v < 0) {
-				v = 0;
-			} else if (v > 255) {
-				v = 255;
+		if (duty_param) {
+			if (!parse_uint_form(duty_param + 5, 255, &v)) {
+				goto bad_value;
 			}
 			duty_value = (uint8_t)v;
 		} else if (percent_param) {
-			long v = strtol(percent_param + 8, NULL, 10);
-
-			if (v < 0) {
-				v = 0;
-			} else if (v > 100) {
-				v = 100;
+			if (!parse_uint_form(percent_param + 8, 100, &v)) {
+				goto bad_value;
 			}
 			duty_value = emc2301_percent_to_duty((uint8_t)v);
 		} else {
@@ -297,6 +292,13 @@ static int fan_set_handler(struct http_client_ctx *client, enum http_data_status
 			response_ctx->status = HTTP_500_INTERNAL_SERVER_ERROR;
 		}
 
+		cursor = 0;
+		goto send_response;
+
+bad_value:
+		snprintf(response_buffer, sizeof(response_buffer),
+			 "{\"status\":\"fan_set_error\",\"error\":\"duty or percent must be a non-negative number\"}");
+		response_ctx->status = HTTP_400_BAD_REQUEST;
 		cursor = 0;
 send_response:
 		response_ctx->body = response_buffer;

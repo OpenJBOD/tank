@@ -229,7 +229,8 @@ or
 duty=191
 ```
 
-`percent` is clamped to 0-100 and `duty` to 0-255. Automatic fan control overrides the
+`percent` is clamped to 0-100 and `duty` to 0-255. A value that is not a non-negative
+number is rejected with 400 and the fan is left alone. Automatic fan control overrides the
 value within one update interval unless `use_external_fan_control` is enabled.
 
 Response:
