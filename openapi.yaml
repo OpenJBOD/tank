@@ -212,7 +212,7 @@ paths:
       description: |
         The beacon is not persisted. The handler answers 200 with an empty body, also
         when the body is not valid; an invalid body changes nothing. A body longer than
-        32 bytes ends the request without a normal HTTP reply.
+        32 bytes is answered with a plain `500`.
       requestBody:
         required: true
         content:
@@ -226,6 +226,11 @@ paths:
         "200":
           description: Request accepted. Empty body.
         "401": {$ref: "#/components/responses/Unauthorized"}
+        "500":
+          description: Body longer than 32 bytes. Plain text, not JSON.
+          content:
+            text/plain:
+              schema: {type: string, const: Internal Server Error}
   /api/power:
     get:
       tags: [power]
@@ -318,10 +323,11 @@ paths:
       summary: Set the fan drive directly
       description: |
         The body is form-encoded, not JSON. `duty` takes precedence over `percent` when
-        both are present. Values are clamped (duty 0-255, percent 0-100). Automatic
+        both are present. Values above the maximum are clamped (duty 255, percent 100); a value that
+        is not a non-negative number is rejected. Automatic
         control overrides the value within one update interval unless
-        `use_external_fan_control` is set. A body of 64 bytes or more ends the request
-        without a normal HTTP reply.
+        `use_external_fan_control` is set. A body of 64 bytes or more is answered with a
+        plain `500`. A successful call restarts `environment.fan_external_timeout_s`.
       requestBody:
         required: true
         content:
@@ -349,16 +355,20 @@ paths:
                       percent: {type: integer}
                   note: {type: string}
         "400":
-          description: Neither `duty` nor `percent` was given.
+          description: Neither `duty` nor `percent` was given, or the value is not a non-negative number. The fan is left alone.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/StatusError"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "500":
-          description: The controller rejected the write.
+          description: |
+            The controller rejected the write (JSON), or the body was 64 bytes or more
+            (plain text).
           content:
             application/json:
               schema: {$ref: "#/components/schemas/StatusError"}
+            text/plain:
+              schema: {type: string, const: Internal Server Error}
   /api/fan/calibrate:
     get:
       tags: [environment]
@@ -383,8 +393,8 @@ paths:
       description: |
         The body is form-encoded. `action=abort` aborts a running calibration,
         `action=reset` restores the fan hardware defaults, and anything else
-        (including an empty body) starts a calibration. A body of 64 bytes or more ends
-        the request without a normal HTTP reply.
+        (including an empty body) starts a calibration. A body of 64 bytes or more is
+        answered with a plain `500`.
       requestBody:
         content:
           application/x-www-form-urlencoded:
@@ -424,10 +434,13 @@ paths:
                     type: string
                     enum: [calibration_not_running, calibration_running, temperature_too_high]
         "500":
-          description: Reset or start failed.
+          description: |
+            Reset or start failed (JSON), or the body was 64 bytes or more (plain text).
           content:
             application/json:
               schema: {$ref: "#/components/schemas/StatusError"}
+            text/plain:
+              schema: {type: string, const: Internal Server Error}
         "503":
           description: Fan controller not initialized.
           content:
@@ -464,7 +477,7 @@ paths:
         when sent, which should carry all five points. Unknown keys are ignored.
         Changing `http` restarts the web server. Changing `console` takes effect
         after a reboot. The `fan_cal_*` fields are read-only. A body over 1023 bytes
-        ends the request without a normal HTTP reply.
+        is answered with a plain `500`.
       requestBody:
         required: true
         content:
@@ -488,10 +501,14 @@ paths:
               schema: {$ref: "#/components/schemas/StatusError"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "500":
-          description: Saving failed.
+          description: |
+            Saving failed, or `fan_external_timeout_s` is outside 0-86400 (JSON), or the
+            body was over 1023 bytes (plain text).
           content:
             application/json:
               schema: {$ref: "#/components/schemas/StatusError"}
+            text/plain:
+              schema: {type: string, const: Internal Server Error}
   /api/settings/backup:
     get:
       tags: [settings]
@@ -615,7 +632,10 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/StatusMessage"}
         "413":
-          description: Body too large. Empty body.
+          description: |
+            Body of 512 bytes or more, empty body. A large body that arrives in several
+            reads can instead end in a 400 with the missing-fields message, so treat both
+            as a rejection.
         "500":
           description: |
             The change could not be saved. Also returned when `create` names a username
@@ -984,7 +1004,13 @@ components:
           type: object
           required: [mode, target_percent, min_drive_percent]
           properties:
-            mode: {type: string, enum: [auto, external, calibrating]}
+            mode:
+              type: string
+              enum: [auto, external, external-expired, calibrating]
+              description: |
+                `external-expired` means `use_external_fan_control` is enabled but no
+                successful `POST /api/fan/set` arrived within `fan_external_timeout_s`, so
+                automatic control is driving the fan.
             target_percent: {type: integer}
             min_drive_percent: {type: integer}
         initialized: {type: boolean}
@@ -1065,6 +1091,15 @@ components:
       type: object
       properties:
         use_external_fan_control: {type: boolean}
+        fan_external_timeout_s:
+          type: integer
+          minimum: 0
+          maximum: 86400
+          default: 0
+          description: |
+            Seconds without a successful `POST /api/fan/set` after which external fan
+            control falls back to automatic control. 0 never expires. A value outside 0-86400
+            is rejected when saving, with a JSON `500`.
         fan_update_interval_ms: {type: integer}
         fan_hysteresis_percent: {type: integer}
         primary_temp_source: {type: integer, description: "0 onboard probe, 1 header probe."}
