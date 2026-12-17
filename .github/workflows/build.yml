@@ -93,10 +93,10 @@ jobs:
             REF="$(git rev-parse --short HEAD)"
           fi
 
-          MCUBOOT_UF2="$(find build -path '*/mcuboot/zephyr/zephyr.uf2' | head -1)"
+          MCUBOOT_HEX="$(find build -path '*/mcuboot/zephyr/zephyr.hex' | head -1)"
           SIGNED_HEX="$(find build -path '*/zephyr/zephyr.signed.hex' | head -1)"
           SIGNED_BIN="$(find build -path '*/zephyr/zephyr.signed.bin' | head -1)"
-          [ -n "$MCUBOOT_UF2" ] && [ -n "$SIGNED_HEX" ] && [ -n "$SIGNED_BIN" ] \
+          [ -n "$MCUBOOT_HEX" ] && [ -n "$SIGNED_HEX" ] && [ -n "$SIGNED_BIN" ] \
             || { echo "missing build artifacts"; exit 1; }
 
           mkdir -p "$GITHUB_WORKSPACE/artifacts"
@@ -106,9 +106,11 @@ jobs:
 
           # Full image: bootloader + signed app as one BOOTSEL-flashable UF2.
           # (The app's own zephyr.uf2 is unusable on RP2040; build it from the
-          #  signed hex and concatenate it after the bootloader UF2.)
-          python ../zephyr/scripts/build/uf2conv.py "$SIGNED_HEX" -f RP2040 -c -o "$RUNNER_TEMP/app.uf2"
-          cat "$MCUBOOT_UF2" "$RUNNER_TEMP/app.uf2" > "$GITHUB_WORKSPACE/artifacts/tank-${REF}-full.uf2"
+          #  signed hex.) Merge the hex files before converting: the boot volume
+          #  stops after the first UF2 block sequence, so drag-and-drop of two
+          #  concatenated UF2s writes only the bootloader.
+          python ../zephyr/scripts/build/mergehex.py -o "$RUNNER_TEMP/full.hex" "$MCUBOOT_HEX" "$SIGNED_HEX"
+          python ../zephyr/scripts/build/uf2conv.py "$RUNNER_TEMP/full.hex" -f RP2040 -c -o "$GITHUB_WORKSPACE/artifacts/tank-${REF}-full.uf2"
 
           ls -l "$GITHUB_WORKSPACE/artifacts"
 

@@ -56,12 +56,13 @@ west sdk install -t arm-zephyr-eabi
 # Build the bootloader and firmware
 west build -s tank -b rpi_pico/rp2040/mcuboot --sysbuild
 
-# Sign the firmware
-python zephyr/scripts/build/uf2conv.py build/tank/zephyr/zephyr.signed.hex \
-  -f RP2040 -c -o build/app.uf2
+# Merge the bootloader and the signed firmware
+python zephyr/scripts/build/mergehex.py -o build/tank-full.hex \
+  build/mcuboot/zephyr/zephyr.hex build/tank/zephyr/zephyr.signed.hex
 
-# Combine bootloader and firmware into final flashable file
-cat build/mcuboot/zephyr/zephyr.uf2 build/app.uf2 > build/tank-full.uf2
+# Convert to the final flashable file
+python zephyr/scripts/build/uf2conv.py build/tank-full.hex \
+  -f RP2040 -c -o build/tank-full.uf2
 ```
 
 The resulting firmware image is produced in `build/tank-full.uf2`. Drag-and-drop the UF2 onto a mounted RP2040 boot volume, flash it using `picotool`, or use any other preferred workflow.
