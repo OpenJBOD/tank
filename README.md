@@ -65,8 +65,6 @@ python zephyr/scripts/build/uf2conv.py build/tank-full.hex \
   -f RP2040 -c -o build/tank-full.uf2
 ```
 
-Merge the hex files rather than joining two UF2 files: the RP2040 boot volume stops after the first UF2 block sequence, so drag-and-drop of a joined file writes only the bootloader.
-
 The resulting firmware image is produced in `build/tank-full.uf2`. Drag-and-drop the UF2 onto a mounted RP2040 boot volume, flash it using `picotool`, or use any other preferred workflow.
 
 #### 3a. Custom Signing Keys
