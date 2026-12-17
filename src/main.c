@@ -695,6 +695,16 @@ static int init_networking(void)
 	/* Set MAC address from EEPROM before starting DHCP */
 	ret = read_mac_address(mac_addr);
 	if (ret == 0) {
+		/* Zephyr refuses to change the link address of a running interface. After
+		 * a warm reboot the PHY link can already be up by now, which would leave
+		 * the interface with an all-zero MAC and no DHCP lease, so hold it down
+		 * until the address is in place.
+		 */
+		ret = net_if_down(iface);
+		if (ret < 0 && ret != -EALREADY) {
+			LOG_WRN("Failed to take interface down: %d", ret);
+		}
+
 		/* First set it on the network interface */
 		ret = net_if_set_link_addr(iface, mac_addr, sizeof(mac_addr), NET_LINK_ETHERNET);
 		if (ret < 0) {
@@ -721,6 +731,11 @@ static int init_networking(void)
 			}
 		} else {
 			LOG_WRN("Ethernet driver does not support configuration");
+		}
+
+		ret = net_if_up(iface);
+		if (ret < 0 && ret != -EALREADY) {
+			LOG_ERR("Failed to bring interface up: %d", ret);
 		}
 	} else {
 		LOG_ERR("Failed to read MAC address from EEPROM: %d", ret);
@@ -1072,6 +1087,12 @@ int main(void)
 	/* Status LED off at boot; init_networking() switches it to blinking. */
 	status_led_init();
 
+	/* Register the TLS credentials before the network can come up: the HTTP server
+	 * starts from the DHCP event, and HTTPS stays dead if its certificate is missing
+	 * at that point.
+	 */
+	setup_tls();
+
 	init_networking();
 
 	ret = sr_latch_init();
@@ -1115,10 +1136,6 @@ int main(void)
 			LOG_INF("Automatic fan control started");
 		}
 	}
-
-	/* Note: Default certificate handling now integrated into TLS setup via settings system */
-
-	setup_tls();
 
 	LOG_INF("Initialization complete - waiting for network events");
 
