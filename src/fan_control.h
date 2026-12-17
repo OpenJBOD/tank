@@ -79,7 +79,10 @@ void fan_control_kick(void);
 /** Last fan percentage the curve asked for (after hysteresis and min-drive clamp). */
 uint8_t fan_control_current_target(void);
 
-/** "auto", "external" or "calibrating". */
+/** Record a successful API fan set; restarts fan_external_timeout_s. */
+void fan_control_external_set(void);
+
+/** "auto", "external", "external-expired" or "calibrating". */
 const char *fan_control_mode(void);
 
 #endif /* FAN_CONTROL_H */

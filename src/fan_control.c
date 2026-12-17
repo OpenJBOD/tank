@@ -5,6 +5,7 @@
 
 #include "fan_control.h"
 #include "fan_calibrate.h"
+#include "fan_timeout.h"
 #include "temperature.h"
 #include "emc2301.h"
 #include "settings.h"
@@ -36,6 +37,10 @@ static struct {
 	.last_fan_percent = 0,
 	.increasing_direction = true
 };
+
+/* Last /api/fan/set, for fan_external_timeout_s. Runtime only. */
+static bool external_fed;
+static uint32_t external_set_ms;
 
 /* Woken early by fan_control_kick() (config change, calibration request). */
 static K_SEM_DEFINE(fan_wake, 0, 1);
@@ -121,6 +126,22 @@ static uint8_t apply_hysteresis(float current_temp, uint8_t calculated_percent,
 	return calculated_percent;
 }
 
+static bool external_expired(const struct openjbod_settings *settings)
+{
+	return fan_external_expired(settings->environment.fan_external_timeout_s,
+				    external_fed, external_set_ms, k_uptime_get_32());
+}
+
+/* Under external control this is only reached once expired. With no temperature
+ * for the curve, drive full speed rather than leave the host's last duty. */
+static void external_failsafe(const struct openjbod_settings *settings)
+{
+	if (settings->environment.use_external_fan_control &&
+	    emc2301_set_pwm_duty(emc2301_percent_to_duty(100)) == 0) {
+		fan_control_state.last_fan_percent = 100;
+	}
+}
+
 /**
  * Fan control background thread
  */
@@ -170,14 +191,26 @@ static void fan_control_thread_func(void *arg1, void *arg2, void *arg3)
 			}
 		}
 
+		bool expired = external_expired(settings);
+
+		if (expired && external_fed) {
+			LOG_WRN("No fan set within %u s, external control expired",
+				settings->environment.fan_external_timeout_s);
+			external_fed = false;  /* latch: an uptime wrap must not revive it */
+		}
+
 		/* Under external fan control we only keep the cache warm, no PWM logic. */
-		if (settings->environment.use_external_fan_control) {
-			fan_control_wait(settings->environment.fan_update_interval_ms);
+		if (settings->environment.use_external_fan_control && !expired) {
+			fan_control_wait(fan_external_wait_ms(
+				settings->environment.fan_external_timeout_s,
+				settings->environment.fan_update_interval_ms,
+				external_set_ms, k_uptime_get_32()));
 			continue;
 		}
 
 		if (ret != 0) {
 			LOG_WRN("Failed to read temperature: %d", ret);
+			external_failsafe(settings);
 			fan_control_wait(settings->environment.fan_update_interval_ms);
 			continue;
 		}
@@ -192,6 +225,7 @@ static void fan_control_thread_func(void *arg1, void *arg2, void *arg3)
 					     &current_temp, &temp_src);
 		if (ret != 0) {
 			LOG_WRN("No valid temperature source, skipping fan control update");
+			external_failsafe(settings);
 			fan_control_wait(settings->environment.fan_update_interval_ms);
 			continue;
 		}
@@ -341,6 +375,20 @@ void fan_control_kick(void)
 	k_sem_give(&fan_wake);
 }
 
+void fan_control_external_set(void)
+{
+	const struct openjbod_settings *settings = openjbod_settings_get();
+
+	external_set_ms = k_uptime_get_32();
+	external_fed = true;
+
+	/* Once expired the loop sleeps a whole interval: wake it to arm the expiry. */
+	if (settings->environment.use_external_fan_control &&
+	    settings->environment.fan_external_timeout_s != 0U) {
+		fan_control_kick();
+	}
+}
+
 uint8_t fan_control_current_target(void)
 {
 	return fan_control_state.last_fan_percent;
@@ -351,8 +399,10 @@ const char *fan_control_mode(void)
 	if (fan_control_state.calibrating) {
 		return "calibrating";
 	}
-	if (openjbod_settings_get()->environment.use_external_fan_control) {
-		return "external";
+	const struct openjbod_settings *settings = openjbod_settings_get();
+
+	if (settings->environment.use_external_fan_control) {
+		return external_expired(settings) ? "external-expired" : "external";
 	}
 	return "auto";
 }

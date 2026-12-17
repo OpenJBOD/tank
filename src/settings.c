@@ -16,6 +16,7 @@
 #include <psa/crypto.h>
 #include <zephyr/sys/base64.h>
 #include "settings.h"
+#include "fan_timeout.h"
 
 LOG_MODULE_REGISTER(tank_settings, LOG_LEVEL_INF);
 
@@ -50,6 +51,7 @@ LOG_MODULE_REGISTER(tank_settings, LOG_LEVEL_INF);
 	},                                                                                  \
 	.environment = {                                                                   \
 		.use_external_fan_control = false,                                              \
+		.fan_external_timeout_s = 0,     /* 0 = external control never expires */       \
 		.fan_update_interval_ms = 5000,  /* Update every 5 seconds */                   \
 		.fan_hysteresis_percent = 5,     /* 5% hysteresis to prevent oscillation */     \
 		.primary_temp_source = 0,        /* 0 = onboard DS18B20 (GPIO18) */             \
@@ -235,6 +237,7 @@ static const struct sfield power_fields[] = {
 
 static const struct sfield environment_fields[] = {
 	SF_BLOB_ENTRY(environment, use_external_fan_control),
+	SF_BLOB_ENTRY(environment, fan_external_timeout_s),
 	SF_BLOB_ENTRY(environment, fan_update_interval_ms),
 	SF_BLOB_ENTRY(environment, fan_hysteresis_percent),
 	SF_BLOB_ENTRY(environment, primary_temp_source),
@@ -1197,6 +1200,11 @@ int openjbod_settings_set_environment(const struct environment_settings *environ
 	struct environment_settings *cur = &current_settings.environment;
 	int rc;
 
+	if (environment->fan_external_timeout_s > FAN_EXTERNAL_TIMEOUT_MAX_S) {
+		LOG_ERR("Invalid fan_external_timeout_s %u", environment->fan_external_timeout_s);
+		return -EINVAL;
+	}
+
 	/* Fan hardware fields: validate once here so every caller (HTTP, shell,
 	 * calibration) is checked the same way. */
 	if (environment->fan_pwm_divide == 0 ||
@@ -1215,6 +1223,7 @@ int openjbod_settings_set_environment(const struct environment_settings *environ
 	}
 
 	if ((rc = save_blob_if_changed("environment/use_external_fan_control", &environment->use_external_fan_control, &cur->use_external_fan_control, sizeof(cur->use_external_fan_control))) != 0 ||
+	    (rc = save_blob_if_changed("environment/fan_external_timeout_s", &environment->fan_external_timeout_s, &cur->fan_external_timeout_s, sizeof(cur->fan_external_timeout_s))) != 0 ||
 	    (rc = save_blob_if_changed("environment/fan_update_interval_ms", &environment->fan_update_interval_ms, &cur->fan_update_interval_ms, sizeof(cur->fan_update_interval_ms))) != 0 ||
 	    (rc = save_blob_if_changed("environment/fan_hysteresis_percent", &environment->fan_hysteresis_percent, &cur->fan_hysteresis_percent, sizeof(cur->fan_hysteresis_percent))) != 0 ||
 	    (rc = save_blob_if_changed("environment/primary_temp_source", &environment->primary_temp_source, &cur->primary_temp_source, sizeof(cur->primary_temp_source))) != 0 ||
