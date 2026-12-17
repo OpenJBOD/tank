@@ -77,6 +77,10 @@ west build -s tank -b rpi_pico/rp2040/mcuboot --sysbuild -- -DSB_CONFIG_BOOT_SIG
 ```
 You can also refer to our [CI Build](https://github.com/OpenJBOD/tank/blob/main/.github/workflows/build.yml) which shows how we do this in GitHub Actions.
 
+### Tests
+
+The host-side test suite runs without hardware. See [tests/README.md](tests/README.md).
+
 ### 4. (Optional) Clean and Rebuild
 
 ```bash

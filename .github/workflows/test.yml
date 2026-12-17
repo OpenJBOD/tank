@@ -1,0 +1,69 @@
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+
+permissions:
+  contents: read
+
+jobs:
+  native-sim:
+    name: Unit tests (native_sim)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          path: tank
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: 3.12
+
+      - name: Setup cmake
+        uses: jwlawson/actions-setup-cmake@v2
+        with:
+          cmake-version: '3.22.x'
+
+      - name: Cache Zephyr modules
+        uses: actions/cache@v5
+        with:
+          path: |
+            bootloader
+            modules
+            tools
+            zephyr
+          key: zephyr-modules-${{ hashFiles('tank/west.yml') }}
+          restore-keys: |
+            zephyr-modules-
+
+      - name: Setup Zephyr project
+        uses: zephyrproject-rtos/action-zephyr-setup@v1
+        with:
+          app-path: tank
+          toolchains: arm-zephyr-eabi
+          ccache-cache-key: ubuntu-latest
+
+      - name: Install 32-bit host toolchain
+        # native_sim builds 32-bit host binaries; native_sim/native/64 does not need this.
+        run: sudo apt-get update && sudo apt-get install -y gcc-multilib
+
+      - name: Run tests
+        working-directory: tank
+        shell: bash
+        run: |
+          set -euo pipefail
+          west twister -T tests -p native_sim -p native_sim/native/64 --inline-logs --outdir "$RUNNER_TEMP/twister-out"
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: twister-report
+          path: ${{ runner.temp }}/twister-out/twister.xml
