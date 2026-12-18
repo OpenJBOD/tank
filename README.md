@@ -77,9 +77,16 @@ west build -s tank -b rpi_pico/rp2040/mcuboot --sysbuild -- -DSB_CONFIG_BOOT_SIG
 ```
 You can also refer to our [CI Build](https://github.com/OpenJBOD/tank/blob/main/.github/workflows/build.yml) which shows how we do this in GitHub Actions.
 
-### Tests
+Boards as shipped trust the project's release signing key, which is kept private on purpose. To run your own OTA builds, flash the full `.uf2` from your build (`build/tank-full.uf2`). This replaces the bootloader with one that trusts the default MCUboot key, or your own key if you set one as above.
 
-The host-side test suite runs without hardware. See [tests/README.md](tests/README.md).
+Before flashing, you can back up the whole flash, settings included:
+```bash
+# Back up
+picotool save -a backup.bin
+# Flash
+picotool load -v -x build/tank-full.uf2
+```
+Keep the backup private, as it holds your settings. To restore the release bootloader, reflash the full `.uf2` from an MCUboot-enabled release.
 
 ### 4. (Optional) Clean and Rebuild
 
@@ -87,3 +94,7 @@ The host-side test suite runs without hardware. See [tests/README.md](tests/READ
 west build -t pristine
 west build -s tank -b rpi_pico/rp2040/mcuboot --sysbuild
 ```
+
+### Tests
+
+The host-side test suite runs without hardware. See [tests/README.md](tests/README.md).
