@@ -230,7 +230,7 @@ paths:
           description: Body longer than 32 bytes. Plain text, not JSON.
           content:
             text/plain:
-              schema: {type: string, const: Internal Server Error}
+              schema: {type: string}
   /api/power:
     get:
       tags: [power]
@@ -368,7 +368,7 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/StatusError"}
             text/plain:
-              schema: {type: string, const: Internal Server Error}
+              schema: {type: string}
   /api/fan/calibrate:
     get:
       tags: [environment]
@@ -440,7 +440,7 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/StatusError"}
             text/plain:
-              schema: {type: string, const: Internal Server Error}
+              schema: {type: string}
         "503":
           description: Fan controller not initialized.
           content:
@@ -508,7 +508,7 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/StatusError"}
             text/plain:
-              schema: {type: string, const: Internal Server Error}
+              schema: {type: string}
   /api/settings/backup:
     get:
       tags: [settings]
@@ -633,9 +633,11 @@ paths:
               schema: {$ref: "#/components/schemas/StatusMessage"}
         "413":
           description: |
-            Body of 512 bytes or more, empty body. A large body that arrives in several
-            reads can instead end in a 400 with the missing-fields message, so treat both
-            as a rejection.
+            Body of 512 bytes or more. The body of the reply is either empty or the
+            missing-fields JSON error, depending on how the request arrives.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StatusMessage"}
         "500":
           description: |
             The change could not be saved. Also returned when `create` names a username
