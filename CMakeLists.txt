@@ -46,6 +46,7 @@ target_sources(app PRIVATE
   src/settings.c
   src/device_info.c
   src/http/auth.c
+  src/http/cookie.c
   src/http/session.c
   src/http/api_token.c
   src/http/headers.c

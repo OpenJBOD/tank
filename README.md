@@ -94,3 +94,7 @@ Keep the backup private, as it holds your settings. To restore the release bootl
 west build -t pristine
 west build -s tank -b rpi_pico/rp2040/mcuboot --sysbuild
 ```
+
+### Tests
+
+The host-side test suite runs without hardware. See [tests/README.md](tests/README.md).
