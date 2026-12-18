@@ -4,6 +4,10 @@ on:
   push:
     paths-ignore:
       - '**/*.md'
+      - 'openapi.yaml'
+      - 'redocly.yaml'
+      - 'scripts/check_openapi_routes.py'
+      - '.github/workflows/openapi.yml'
   release:
     types: [published]
 
