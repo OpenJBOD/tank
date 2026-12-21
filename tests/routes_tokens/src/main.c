@@ -6,6 +6,7 @@
 #include <zephyr/data/json.h>
 #include <zephyr/kernel.h>
 #include <zephyr/net/http/server.h>
+#include <zephyr/net/socket.h>
 #include <zephyr/settings/settings.h>
 #include <zephyr/ztest.h>
 
@@ -17,6 +18,10 @@
 #define ID_LEN     8
 #define MAX_TOKENS 8
 #define LABEL_31   "abcdefghijklmnopqrstuvwxyz01234"
+
+/* auth.c answers HTTP/2 clients itself; there is no socket here. */
+ssize_t z_impl_zsock_sendto(int sock, const void *buf, size_t len, int flags,
+			    const struct sockaddr *dest, socklen_t addrlen) { return len; }
 
 /* ---- RAM settings backend ------------------------------------------------ */
 
@@ -152,6 +157,7 @@ static enum http_status request(enum http_method method, const char *url, const 
 	zassert_true(resp.body_len < sizeof(reply));
 	memcpy(reply, resp.body, resp.body_len);
 	reply[resp.body_len] = '\0';
+	zassert_equal(strlen(reply), resp.body_len, "NUL in the reply");
 
 	zassert_equal(resp.header_count, 1);
 	zassert_str_equal(resp.headers[0].name, "Content-Type");
