@@ -195,6 +195,12 @@ static void apply_str(char *dst, size_t cap, const char *src)
 	}
 }
 
+/* Whether a parsed number fits an unsigned field, checked before it is narrowed. */
+static bool fits(int32_t value, uint32_t max)
+{
+	return value >= 0 && (uint32_t)value <= max;
+}
+
 static int settings_handler(struct http_client_ctx *client, enum http_data_status status,
 			    const struct http_request_ctx *request_ctx,
 			    struct http_response_ctx *response_ctx, void *user_data)
@@ -416,6 +422,8 @@ static int settings_handler(struct http_client_ctx *client, enum http_data_statu
 				return 0;
 			}
 
+			const char *invalid = NULL;
+
 			if (parsed & SJ_NETWORK) {
 				network_changed = true;
 				if (sj.network.ip_method) {
@@ -436,6 +444,10 @@ static int settings_handler(struct http_client_ctx *client, enum http_data_statu
 				new_network.ipv6_prefix_length = (uint8_t)sj.network.ipv6_prefix_length;
 				apply_str(new_network.ipv6_gateway, sizeof(new_network.ipv6_gateway), sj.network.ipv6_gateway);
 				apply_str(new_network.ipv6_dns1, sizeof(new_network.ipv6_dns1), sj.network.ipv6_dns1);
+				if (!fits(sj.network.ipv6_prefix_length, UINT8_MAX) ||
+				    openjbod_settings_validate_network(&new_network) != 0) {
+					invalid = "network";
+				}
 			}
 			if (parsed & SJ_POWER) {
 				power_changed = true;
@@ -444,6 +456,11 @@ static int settings_handler(struct http_client_ctx *client, enum http_data_statu
 				new_power.on_boot_delay = (uint32_t)sj.power.on_boot_delay;
 				new_power.follow_usb = sj.power.follow_usb;
 				new_power.follow_usb_delay = (uint32_t)sj.power.follow_usb_delay;
+				if (!fits(sj.power.on_boot_delay, UINT32_MAX) ||
+				    !fits(sj.power.follow_usb_delay, UINT32_MAX) ||
+				    openjbod_settings_validate_power(&new_power) != 0) {
+					invalid = "power";
+				}
 			}
 			if (parsed & SJ_HTTP) {
 				http_changed = true;
@@ -452,9 +469,25 @@ static int settings_handler(struct http_client_ctx *client, enum http_data_statu
 				new_http.http_port = (uint16_t)sj.http.http_port;
 				new_http.https_port = (uint16_t)sj.http.https_port;
 				new_http.use_custom_certificates = sj.http.use_custom_certificates;
+				if (!fits(sj.http.http_port, UINT16_MAX) ||
+				    !fits(sj.http.https_port, UINT16_MAX) ||
+				    openjbod_settings_validate_http(&new_http) != 0) {
+					invalid = "http";
+				}
 			}
 			if (parsed & SJ_ENVIRONMENT) {
 				environment_changed = true;
+				bool in_range = fits(sj.environment.fan_external_timeout_s, UINT32_MAX) &&
+						fits(sj.environment.fan_update_interval_ms, UINT32_MAX) &&
+						fits(sj.environment.fan_hysteresis_percent, UINT8_MAX) &&
+						fits(sj.environment.primary_temp_source, UINT8_MAX) &&
+						fits(sj.environment.fan_pwm_base_hz, UINT32_MAX) &&
+						fits(sj.environment.fan_pwm_divide, UINT8_MAX) &&
+						fits(sj.environment.fan_tach_pulses_per_rev, UINT8_MAX) &&
+						fits(sj.environment.fan_tach_edges, UINT8_MAX) &&
+						fits(sj.environment.fan_tach_range, UINT8_MAX) &&
+						fits(sj.environment.fan_min_drive_percent, UINT8_MAX);
+
 				new_environment.use_external_fan_control = sj.environment.use_external_fan_control;
 				new_environment.fan_external_timeout_s = (uint32_t)sj.environment.fan_external_timeout_s;
 				new_environment.fan_update_interval_ms = (uint32_t)sj.environment.fan_update_interval_ms;
@@ -467,16 +500,36 @@ static int settings_handler(struct http_client_ctx *client, enum http_data_statu
 				new_environment.fan_tach_range = (uint8_t)sj.environment.fan_tach_range;
 				new_environment.fan_min_drive_percent = (uint8_t)sj.environment.fan_min_drive_percent;
 				for (int i = 0; i < 5; i++) {
+					in_range = in_range &&
+						   fits(sj.environment.fan_curve[i].fan_percent, UINT8_MAX);
 					new_environment.fan_curve[i].temperature =
 						sj.environment.fan_curve[i].temperature;
 					new_environment.fan_curve[i].fan_percent =
 						(uint8_t)sj.environment.fan_curve[i].fan_percent;
+				}
+				if (!in_range ||
+				    openjbod_settings_validate_environment(&new_environment) != 0) {
+					invalid = "environment";
 				}
 			}
 			if (parsed & SJ_CONSOLE) {
 				console_changed = true;
 				new_console.uart_enabled = sj.console.uart_enabled;
 				new_console.usb_enabled = sj.console.usb_enabled;
+			}
+
+			/* Nothing is saved unless every submitted section is valid. */
+			if (invalid != NULL) {
+				LOG_WRN("Rejected out-of-range %s settings", invalid);
+				snprintf(response_buffer, sizeof(response_buffer),
+					 "{\"status\":\"settings_error\",\"error\":\"Invalid %s settings\"}",
+					 invalid);
+				response_ctx->status = HTTP_400_BAD_REQUEST;
+				response_ctx->body = response_buffer;
+				response_ctx->body_len = strlen(response_buffer);
+				response_ctx->final_chunk = true;
+				cursor = 0;
+				return 0;
 			}
 
 			int ret = 0;

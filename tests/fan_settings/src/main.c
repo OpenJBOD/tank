@@ -137,7 +137,7 @@ ZTEST(fan_settings, test_bad_values_change_nothing)
 	ARRAY_FOR_EACH(out_of_range, i) {
 		snprintk(body, sizeof(body), "{\"environment\":{\"fan_external_timeout_s\":%s}}",
 			 out_of_range[i]);
-		zassert_equal(post(body), HTTP_500_INTERNAL_SERVER_ERROR, "%s", body);
+		zassert_equal(post(body), HTTP_400_BAD_REQUEST, "%s", body);
 		zassert_equal(timeout_now(), 30, "%s", body);
 	}
 	ARRAY_FOR_EACH(wrong_type, i) {
