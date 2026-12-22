@@ -12,6 +12,8 @@
 
 #include <zephyr/logging/log.h>
 #include <zephyr/net/http/server.h>
+#include <zephyr/net/socket.h>
+#include <zephyr/sys/byteorder.h>
 #include <zephyr/sys/util.h>
 
 #include "http/api_token.h"
@@ -83,6 +85,16 @@ void http_send_auth_required_response(struct http_response_ctx *response_ctx)
 	response_ctx->body = (const uint8_t *)body;
 	response_ctx->body_len = strlen(body);
 	response_ctx->final_chunk = true;
+}
+
+void http_send_auth_required_h2(struct http_client_ctx *client)
+{
+	/* A HEADERS frame, END_STREAM | END_HEADERS, holding only ":status: 401". */
+	uint8_t frame[] = {0, 0, 5, 0x01, 0x05, 0, 0, 0, 0, 0x08, 3, '4', '0', '1'};
+
+	sys_put_be32(client->current_stream->stream_id, &frame[5]);
+	(void)zsock_send(client->fd, frame, sizeof(frame), 0);
+	client->current_stream->headers_sent = true; /* or the server adds a 500 */
 }
 
 void http_send_login_redirect(struct http_response_ctx *response_ctx)

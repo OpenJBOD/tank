@@ -61,24 +61,18 @@ static int users_handler(struct http_client_ctx *client, enum http_data_status s
 	static char response_buffer[2048];
 	static char post_payload_buf[512];
 	static size_t cursor;
+	static struct http_client_ctx *owner;
 	enum http_method method = client->method;
 
 	ARG_UNUSED(user_data);
 
 	LOG_DBG("Users handler status %d, method %d", status, method);
 
-	if (status == HTTP_SERVER_DATA_FINAL) {
-		int auth_result = http_check_auth(client);
-		if (auth_result != 0) {
-			LOG_WRN("Authentication failed for users endpoint");
-			http_send_auth_required_response(response_ctx);
-			return 0;
-		}
-	}
+	int gate = http_body_gate(client, status, request_ctx, response_ctx,
+				  &users_resource_detail, &owner, &cursor);
 
-	if (status == HTTP_SERVER_DATA_ABORTED) {
-		cursor = 0;
-		return 0;
+	if (gate <= 0) {
+		return gate;
 	}
 
 	if (method == HTTP_GET) {

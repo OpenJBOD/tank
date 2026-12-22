@@ -323,23 +323,17 @@ static int led_handler(struct http_client_ctx *client, enum http_data_status sta
 {
 	static uint8_t post_payload_buf[32];
 	static size_t cursor;
+	static struct http_client_ctx *owner;
 
 	ARG_UNUSED(user_data);
 
 	LOG_DBG("LED handler status %d, size %zu", status, request_ctx->data_len);
 
-	if (status == HTTP_SERVER_DATA_FINAL) {
-		int auth_result = http_check_auth(client);
-		if (auth_result != 0) {
-			LOG_WRN("Authentication failed for LED endpoint");
-			http_send_auth_required_response(response_ctx);
-			return 0;
-		}
-	}
+	int gate = http_body_gate(client, status, request_ctx, response_ctx,
+				  &led_resource_detail, &owner, &cursor);
 
-	if (status == HTTP_SERVER_DATA_ABORTED) {
-		cursor = 0;
-		return 0;
+	if (gate <= 0) {
+		return gate;
 	}
 
 	if (request_ctx->data_len + cursor > sizeof(post_payload_buf)) {

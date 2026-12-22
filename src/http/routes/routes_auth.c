@@ -61,23 +61,15 @@ static int login_handler(struct http_client_ctx *client, enum http_data_status s
 
 	ARG_UNUSED(user_data);
 
-	if (status == HTTP_SERVER_DATA_ABORTED) {
-		cursor = 0;
-		owner = NULL;
-		return 0;
-	}
+	int gate = http_body_gate(client, status, request_ctx, response_ctx, NULL, &owner,
+				  &cursor);
 
-	if (cursor == 0) {
-		owner = client;
-	} else if (owner != client) {
-		respond_json(response_ctx, HTTP_409_CONFLICT,
-			     "{\"success\":false,\"message\":\"busy\"}");
-		return 0;
+	if (gate <= 0) {
+		return gate;
 	}
 
 	if (request_ctx->data_len + cursor > sizeof(payload) - 1) {
 		cursor = 0;
-		owner = NULL;
 		respond_json(response_ctx, HTTP_413_PAYLOAD_TOO_LARGE,
 			     "{\"success\":false,\"message\":\"payload too large\"}");
 		return 0;
@@ -94,7 +86,6 @@ static int login_handler(struct http_client_ctx *client, enum http_data_status s
 	size_t len = cursor;
 
 	cursor = 0;
-	owner = NULL;
 
 	struct login_req req = {0};
 	int parsed = json_obj_parse((char *)payload, len, login_descr,

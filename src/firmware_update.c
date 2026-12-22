@@ -29,7 +29,6 @@ LOG_MODULE_REGISTER(tank_firmware, LOG_LEVEL_INF);
  */
 static struct flash_img_context img_ctx;
 static struct http_client_ctx *upload_owner;
-static bool upload_started;
 static int upload_err;
 static size_t upload_bytes;
 
@@ -57,7 +56,6 @@ static void respond(struct http_response_ctx *response_ctx, enum http_status sta
 static void reset_state(void)
 {
 	upload_owner = NULL;
-	upload_started = false;
 	upload_err = 0;
 	upload_bytes = 0;
 }
@@ -68,41 +66,27 @@ static int firmware_upload_handler(struct http_client_ctx *client, enum http_dat
 {
 	ARG_UNUSED(user_data);
 
-	if (status == HTTP_SERVER_DATA_ABORTED) {
-		if (upload_started && upload_owner == client) {
-			LOG_WRN("Firmware upload aborted after %zu bytes", upload_bytes);
-			reset_state();
-		}
-		return 0;
+	if (status == HTTP_SERVER_DATA_ABORTED && upload_owner == client) {
+		LOG_WRN("Firmware upload aborted after %zu bytes", upload_bytes);
 	}
 
-	/* Start of a new upload: authenticate before writing anything to flash. */
-	if (!upload_started) {
-		if (http_check_auth(client) != 0) {
-			LOG_WRN("Unauthenticated firmware upload rejected");
-			http_send_auth_required_response(response_ctx);
-			return 0;
-		}
+	int gate = http_body_gate(client, status, request_ctx, response_ctx,
+				  &firmware_upload_resource_detail, &upload_owner, &upload_bytes);
 
-		int rc = flash_img_init(&img_ctx);
+	if (gate <= 0) {
+		return gate;
+	}
 
-		if (rc != 0) {
-			LOG_ERR("flash_img_init failed: %d", rc);
+	/* Start of a new upload, authenticated: only now touch flash. */
+	if (gate == HTTP_BODY_START) {
+		upload_err = flash_img_init(&img_ctx);
+		if (upload_err != 0) {
+			LOG_ERR("flash_img_init failed: %d", upload_err);
 			respond(response_ctx, HTTP_500_INTERNAL_SERVER_ERROR,
 				"{\"success\":false,\"message\":\"flash init failed\"}");
 			return 0;
 		}
-
-		upload_owner = client;
-		upload_started = true;
-		upload_err = 0;
-		upload_bytes = 0;
 		LOG_INF("Firmware upload started, staging into the secondary slot");
-	} else if (upload_owner != client) {
-		LOG_WRN("Rejected concurrent firmware upload");
-		respond(response_ctx, HTTP_409_CONFLICT,
-			"{\"success\":false,\"message\":\"Another firmware upload is in progress\"}");
-		return 0;
 	}
 
 	/* Stream this chunk straight to the secondary slot (the image is too large

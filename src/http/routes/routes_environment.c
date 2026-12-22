@@ -218,22 +218,16 @@ static int fan_set_handler(struct http_client_ctx *client, enum http_data_status
 {
 	ARG_UNUSED(user_data);
 
-	if (status == HTTP_SERVER_DATA_FINAL) {
-		int auth_result = http_check_auth(client);
-		if (auth_result != 0) {
-			LOG_WRN("Authentication failed for fan_set endpoint");
-			http_send_auth_required_response(response_ctx);
-			return 0;
-		}
-	}
-
 	static char response_buffer[256];
 	static char post_payload_buf[64];
 	static size_t cursor;
+	static struct http_client_ctx *owner;
 
-	if (status == HTTP_SERVER_DATA_ABORTED) {
-		cursor = 0;
-		return 0;
+	int gate = http_body_gate(client, status, request_ctx, response_ctx,
+				  &fan_set_resource_detail, &owner, &cursor);
+
+	if (gate <= 0) {
+		return gate;
 	}
 
 	if (request_ctx->data_len + cursor >= sizeof(post_payload_buf)) {
@@ -383,10 +377,13 @@ static int fan_calibrate_handler(struct http_client_ctx *client, enum http_data_
 	static char response_buffer[768];
 	static char post_payload_buf[64];
 	static size_t cursor;
+	static struct http_client_ctx *owner;
 
-	if (status == HTTP_SERVER_DATA_ABORTED) {
-		cursor = 0;
-		return 0;
+	int gate = http_body_gate(client, status, request_ctx, response_ctx,
+				  &fan_calibrate_resource_detail, &owner, &cursor);
+
+	if (gate <= 0) {
+		return gate;
 	}
 
 	if (client->method == HTTP_POST) {
@@ -399,13 +396,6 @@ static int fan_calibrate_handler(struct http_client_ctx *client, enum http_data_
 	}
 
 	if (status != HTTP_SERVER_DATA_FINAL) {
-		return 0;
-	}
-
-	if (http_check_auth(client) != 0) {
-		LOG_WRN("Authentication failed for fan_calibrate endpoint");
-		http_send_auth_required_response(response_ctx);
-		cursor = 0;
 		return 0;
 	}
 
