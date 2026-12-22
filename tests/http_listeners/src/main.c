@@ -3,6 +3,7 @@
 #include <zephyr/net/http/server.h>
 #include <zephyr/net/net_context.h>
 #include <zephyr/net/net_ip.h>
+#include <zephyr/net/socket.h>
 #include <zephyr/net/tls_credentials.h>
 #include <zephyr/ztest.h>
 
@@ -120,6 +121,40 @@ ZTEST(http_listeners, test_http_disabled)
 	check_listeners(true, true);
 	check_listeners(false, true);
 	check_listeners(true, true);
+}
+
+/* Both listeners must leave room for CONFIG_HTTP_SERVER_MAX_CLIENTS open connections. */
+ZTEST(http_listeners, test_max_clients)
+{
+	static const char request[] = "GET /missing HTTP/1.1\r\nHost: tank\r\n\r\n";
+	const struct sockaddr_in addr = {
+		.sin_family = AF_INET,
+		.sin_port = htons(HTTP_PORT),
+		.sin_addr = INADDR_LOOPBACK_INIT,
+	};
+	const struct zsock_timeval timeout = { .tv_sec = 1 };
+	int fds[CONFIG_HTTP_SERVER_MAX_CLIENTS];
+	char reply[16];
+
+	check_listeners(true, true);
+
+	ARRAY_FOR_EACH(fds, i) {
+		fds[i] = zsock_socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+		zassert_true(fds[i] >= 0);
+		zassert_ok(zsock_setsockopt(fds[i], SOL_SOCKET, SO_RCVTIMEO, &timeout,
+					    sizeof(timeout)));
+		zassert_ok(zsock_connect(fds[i], (const struct sockaddr *)&addr, sizeof(addr)));
+	}
+	k_sleep(K_MSEC(100));
+
+	ARRAY_FOR_EACH(fds, i) {
+		zsock_send(fds[i], request, sizeof(request) - 1, 0);
+		zassert_true(zsock_recv(fds[i], reply, sizeof(reply), 0) > 0, "client %d", (int)i);
+	}
+
+	ARRAY_FOR_EACH(fds, i) {
+		zsock_close(fds[i]);
+	}
 }
 
 ZTEST_SUITE(http_listeners, NULL, setup, NULL, NULL, NULL);
