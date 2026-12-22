@@ -28,6 +28,10 @@ static const struct device *i2c_dev = DEVICE_DT_GET(DT_NODELABEL(i2c0));
  * the HTTP server, the shell and the calibration routine. */
 static K_MUTEX_DEFINE(emc_lock);
 static struct emc2301_data emc_data;
+
+/* Leaving 0 % starts the chip's Spin Up Routine (default 500 ms, plus margin). */
+#define EMC2301_SPIN_UP_MS 600
+static int64_t spin_up_end;
 static struct emc2301_config applied_cfg = EMC2301_CONFIG_DEFAULTS;
 static bool initialized;
 
@@ -426,12 +430,15 @@ static int set_pwm_duty_locked(uint8_t duty)
 		return ret;
 	}
 
-	/* Leaving 0 % starts the chip's Spin Up Routine: for the spin-up time
-	 * (default 500 ms) the drive register reports the spin-up level, not the
-	 * value just written, so a read-back cannot be used to verify it. */
+	/* During the Spin Up Routine the drive register reports the spin-up level,
+	 * not the value just written, so a read-back cannot verify this write or
+	 * any other one until the routine ends. */
 	if (from_stopped) {
+		spin_up_end = k_uptime_get() + EMC2301_SPIN_UP_MS;
+	}
+	if (k_uptime_get() < spin_up_end) {
 		emc_data.pwm_duty = duty;
-		LOG_DBG("PWM duty set to %d from stopped; spin-up routine running", duty);
+		LOG_DBG("PWM duty set to %d; spin-up routine running", duty);
 		return 0;
 	}
 
