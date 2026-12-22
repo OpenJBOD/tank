@@ -1064,7 +1064,7 @@ components:
       properties:
         ip_method: {type: string, enum: [dhcp, static]}
         ip_addr: {type: string}
-        gw_addr: {type: string}
+        gw_addr: {type: string, description: "With `static`, a blank value is stored as `0.0.0.0`: no gateway."}
         ip_mask: {type: string}
         dns1: {type: string}
         hostname: {type: string}
