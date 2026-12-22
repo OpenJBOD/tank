@@ -1,4 +1,4 @@
-/* Range checks of POST /api/settings, through the real route and settings.c. */
+/* Value checks of POST /api/settings, through the real route and settings.c. */
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
@@ -205,6 +205,97 @@ ZTEST(settings_validation, test_ports_must_differ_when_both_servers_run)
 	accepts("{\"http\":{\"enable_https\":true,\"https_port\":8443}}");
 }
 
+ZTEST(settings_validation, test_one_server_must_stay_enabled)
+{
+	rejects("{\"http\":{\"enable_http\":false,\"enable_https\":false}}", "http");
+	accepts("{\"http\":{\"enable_http\":false}}");
+	rejects("{\"http\":{\"enable_https\":false}}", "http");
+	accepts("{\"http\":{\"enable_http\":true,\"enable_https\":false}}");
+	rejects("{\"http\":{\"enable_http\":false}}", "http");
+}
+
+static const char *network_body(const char *name, const char *value)
+{
+	static char body[128];
+
+	snprintf(body, sizeof(body), "{\"network\":{\"%s\":\"%s\"}}", name, value);
+	return body;
+}
+
+ZTEST(settings_validation, test_ipv4_addresses)
+{
+	static const char *const names[] = { "ip_addr", "gw_addr", "ip_mask", "dns1" };
+	/* The last one is valid once cut to the size of the field. */
+	static const char *const bad[] = { "router", "192.168.1", "192.168.1.", "192.168.1.256",
+					   "192.168.1.1.1", "192.168.1.1/24", " 192.168.1.1",
+					   "fe80::1", "255.255.255.2550" };
+
+	ARRAY_FOR_EACH(names, i) {
+		ARRAY_FOR_EACH(bad, j) {
+			rejects(network_body(names[i], bad[j]), "network");
+		}
+		accepts(network_body(names[i], "255.255.255.252"));
+		accepts(network_body(names[i], ""));
+	}
+}
+
+ZTEST(settings_validation, test_ipv6_addresses)
+{
+	static const char *const names[] = { "ipv6_addr", "ipv6_gateway", "ipv6_dns1" };
+	static const char *const bad[] = { "router", "192.168.1.1", "fe80", "1:2:3:4:5:6:7",
+					   "fe80::1/64", "fe80::1%eth0",
+					   "0000:0000:0000:0000:0000:ffff:192.168.100.1000" };
+
+	ARRAY_FOR_EACH(names, i) {
+		ARRAY_FOR_EACH(bad, j) {
+			rejects(network_body(names[i], bad[j]), "network");
+		}
+		accepts(network_body(names[i], "2001:db8::1"));
+		accepts(network_body(names[i], "0000:0000:0000:0000:0000:ffff:192.168.100.100"));
+		accepts(network_body(names[i], ""));
+	}
+}
+
+ZTEST(settings_validation, test_netmask_has_no_gaps)
+{
+	static const char *const good[] = { "255.255.255.255", "255.255.255.128", "255.255.0.0",
+					    "128.0.0.0" };
+	static const char *const bad[] = { "255.0.255.0", "255.255.255.1", "0.0.0.255",
+					   "192.168.1.1" };
+
+	ARRAY_FOR_EACH(good, i) {
+		accepts(network_body("ip_mask", good[i]));
+	}
+	ARRAY_FOR_EACH(bad, i) {
+		rejects(network_body("ip_mask", bad[i]), "network");
+	}
+}
+
+ZTEST(settings_validation, test_static_netmask_fits_the_address)
+{
+	accepts("{\"network\":{\"ip_method\":\"static\",\"ip_addr\":\"192.168.1.127\","
+		"\"ip_mask\":\"255.255.255.0\"}}");
+	rejects(network_body("ip_mask", "255.255.255.128"), "network");
+	rejects(network_body("ip_mask", "255.255.255.255"), "network");
+	rejects(network_body("ip_mask", "0.0.0.0"), "network");
+	rejects(network_body("ip_addr", "192.168.1.255"), "network");
+}
+
+ZTEST(settings_validation, test_static_needs_an_address)
+{
+	accepts("{\"network\":{\"ip_method\":\"static\",\"gw_addr\":\"\",\"dns1\":\"\"}}");
+	rejects(network_body("ip_addr", ""), "network");
+	rejects(network_body("ip_mask", ""), "network");
+	/* What the web UI posts for DHCP. */
+	accepts("{\"network\":{\"ip_method\":\"dhcp\",\"ip_addr\":\"\",\"ip_mask\":\"\"}}");
+	rejects(network_body("ip_method", "static"), "network");
+
+	rejects(network_body("ipv6_mode", "static"), "network");
+	accepts(network_body("ipv6_mode", "slaac"));
+	accepts("{\"network\":{\"ipv6_mode\":\"static\",\"ipv6_addr\":\"2001:db8::1\"}}");
+	rejects(network_body("ipv6_addr", ""), "network");
+}
+
 #define CURVE(t0, p0, t1, p1, t2, p2, t3, p3, t4, p4)                                              \
 	"{\"environment\":{\"fan_curve\":["                                                       \
 	"{\"temperature\":" #t0 ",\"fan_percent\":" #p0 "},"                                      \
@@ -344,7 +435,13 @@ ZTEST(settings_validation, test_setters_check_too)
 	zassert_equal(openjbod_settings_set_http(&s.http), -EINVAL);
 	s.power.on_boot_delay = UINT32_MAX;
 	zassert_equal(openjbod_settings_set_power(&s.power), -EINVAL);
+	s.http = defaults.http;
+	s.http.enable_http = s.http.enable_https = false;
+	zassert_equal(openjbod_settings_set_http(&s.http), -EINVAL);
 	s.network.ipv6_prefix_length = 129;
+	zassert_equal(openjbod_settings_set_network(&s.network), -EINVAL);
+	s.network = defaults.network;
+	strcpy(s.network.gw_addr, "192.168.1");
 	zassert_equal(openjbod_settings_set_network(&s.network), -EINVAL);
 	zassert_equal(saves, 0);
 }
