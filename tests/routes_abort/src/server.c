@@ -579,6 +579,18 @@ ZTEST(server, test_split_bodies_still_apply)
 	assert_alice("split login", victim_split_post("/api/login", GOOD_LOGIN, 20));
 	zassert_equal(victim_split_post("/api/tokens", "{\"label\":\"ci\"}", 6), 200);
 	zassert_str_equal(token_label, "ci");
+	zassert_equal(victim_split_post("/api/users", BOB, 20), 200);
+	zassert_str_equal(created_user, "bob");
+}
+
+/* The caller's cookie, sent with the first part, still names the session to keep. */
+ZTEST(server, test_split_password_change_keeps_the_callers_session)
+{
+	static const char body[] =
+		"{\"action\":\"update\",\"username\":\"bob\",\"password\":\"password3\"}";
+
+	zassert_equal(victim_split_post("/api/users", body, 20), 200);
+	zassert_str_equal(kept_session, "victim");
 }
 
 ZTEST(server, test_h2_body_in_two_data_frames_applies)

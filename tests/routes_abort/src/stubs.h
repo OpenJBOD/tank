@@ -25,6 +25,7 @@ extern bool restore_open;
 extern uint8_t set_duty;
 extern bool beacon;
 extern char stored_cert[64], stored_key[64], token_label[64], session_user[64];
+extern char kept_session[64];
 
 void stub_reset(void);
 /* Drain whatever an earlier test left in the handlers' static buffers. */

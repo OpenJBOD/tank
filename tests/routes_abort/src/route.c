@@ -103,10 +103,7 @@ static void assert_applied(const struct body_case *c)
 	}
 }
 
-/*
- * The victim's body arrives in three callbacks; `between` runs after the first.
- * The final chunk is empty: users drops data that comes with it.
- */
+/* The victim's body arrives in two callbacks; `between` runs after the first. */
 static void victim_body(const struct body_case *c, void (*between)(const struct body_case *c))
 {
 	char head[64];
@@ -117,8 +114,7 @@ static void victim_body(const struct body_case *c, void (*between)(const struct 
 	head[c->first] = '\0';
 	zassert_ok(call(&victim, c->route, HTTP_SERVER_DATA_MORE, FIRST, head));
 	between(c);
-	zassert_ok(call(&victim, c->route, HTTP_SERVER_DATA_MORE, NEXT, c->body + c->first));
-	zassert_ok(call(&victim, c->route, HTTP_SERVER_DATA_FINAL, NEXT, ""));
+	zassert_ok(call(&victim, c->route, HTTP_SERVER_DATA_FINAL, NEXT, c->body + c->first));
 	assert_applied(c);
 }
 

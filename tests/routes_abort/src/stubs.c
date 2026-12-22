@@ -31,7 +31,7 @@ size_t stored_bytes;
 bool victim_logged_in, restore_open;
 uint8_t set_duty;
 bool beacon;
-char stored_cert[64], stored_key[64], token_label[64], session_user[64];
+char stored_cert[64], stored_key[64], token_label[64], session_user[64], kept_session[64];
 
 void stub_reset(void)
 {
@@ -47,6 +47,7 @@ void stub_reset(void)
 	set_duty = 0;
 	beacon = false;
 	stored_cert[0] = stored_key[0] = token_label[0] = session_user[0] = '\0';
+	kept_session[0] = '\0';
 }
 
 int session_validate(const char *id)
@@ -139,6 +140,7 @@ void session_destroy(const char *id) { }
 
 void session_destroy_user(const char *username, const char *keep_id)
 {
+	snprintf(kept_session, sizeof(kept_session), "%s", keep_id ? keep_id : "");
 	if (strcmp(username, "alice") == 0 && (!keep_id || strcmp(keep_id, "victim") != 0)) {
 		victim_logged_in = false;
 	}

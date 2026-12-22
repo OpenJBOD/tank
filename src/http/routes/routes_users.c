@@ -112,30 +112,17 @@ static int users_handler(struct http_client_ctx *client, enum http_data_status s
 			response_ctx->final_chunk = true;
 		}
 	} else if (method == HTTP_POST) {
-		if (status == HTTP_SERVER_DATA_MORE) {
-			if (cursor + request_ctx->data_len >= sizeof(post_payload_buf)) {
-				LOG_WRN("POST data too large");
-				response_ctx->status = HTTP_413_PAYLOAD_TOO_LARGE;
-				response_ctx->final_chunk = true;
-				cursor = 0;
-				return 0;
-			}
-			memcpy(post_payload_buf + cursor, request_ctx->data, request_ctx->data_len);
-			cursor += request_ctx->data_len;
+		if (cursor + request_ctx->data_len >= sizeof(post_payload_buf)) {
+			LOG_WRN("POST data too large");
+			response_ctx->status = HTTP_413_PAYLOAD_TOO_LARGE;
+			response_ctx->final_chunk = true;
+			cursor = 0;
+			return 0;
 		}
+		memcpy(post_payload_buf + cursor, request_ctx->data, request_ctx->data_len);
+		cursor += request_ctx->data_len;
 
 		if (status == HTTP_SERVER_DATA_FINAL) {
-			if (cursor == 0 && request_ctx->data_len > 0) {
-				if (request_ctx->data_len >= sizeof(post_payload_buf)) {
-					LOG_WRN("POST data too large in final chunk");
-					response_ctx->status = HTTP_413_PAYLOAD_TOO_LARGE;
-					response_ctx->final_chunk = true;
-					return 0;
-				}
-				memcpy(post_payload_buf, request_ctx->data, request_ctx->data_len);
-				cursor = request_ctx->data_len;
-			}
-
 			post_payload_buf[cursor] = '\0';
 			cursor = 0;
 
