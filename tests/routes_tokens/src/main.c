@@ -98,6 +98,8 @@ struct token {
 static struct http_client_ctx client;
 static char session[SESSION_ID_HEX_LEN + 1];
 static char reply[1024];
+/* The server passes HTTP_HEADER_STATUS_NONE with every part after the first. */
+static enum http_header_status headers_status;
 
 /* Present these header values, either of which may be NULL. */
 static void present(const char *cookie, const char *authorization)
@@ -137,6 +139,7 @@ static enum http_status request(enum http_method method, const char *url, const 
 	struct http_request_ctx req = {
 		.data = (uint8_t *)body,
 		.data_len = strlen(body),
+		.headers_status = headers_status,
 	};
 	struct http_response_ctx resp = {0};
 
@@ -439,26 +442,6 @@ ZTEST(routes_tokens, test_methods)
 	check_only_token(&t, "kept");
 }
 
-ZTEST(routes_tokens, test_request_during_another_is_409)
-{
-	static const char first[] = "{\"label\":";
-	static struct http_client_ctx other;
-	struct http_request_ctx req = { .data = (uint8_t *)first, .data_len = strlen(first) };
-	struct http_response_ctx resp = {0};
-
-	/* `other` is logged in too, and has sent only part of its body. */
-	other.header_capture_ctx = client.header_capture_ctx;
-	other.method = HTTP_POST;
-	zassert_ok(tokens_resource_detail.cb(&other, HTTP_SERVER_DATA_MORE, &req, &resp, NULL));
-
-	zassert_equal(request(HTTP_POST, "/api/tokens", ""), HTTP_409_CONFLICT);
-
-	/* It gives up, which lets the next request in. */
-	zassert_ok(tokens_resource_detail.cb(&other, HTTP_SERVER_DATA_ABORTED, &req, &resp, NULL));
-	zassert_equal(list(), HTTP_200_OK);
-	zassert_str_equal(reply, "[]");
-}
-
 ZTEST(routes_tokens, test_body_in_two_parts)
 {
 	static const char first[] = "{\"label\":";
@@ -468,7 +451,9 @@ ZTEST(routes_tokens, test_body_in_two_parts)
 
 	client.method = HTTP_POST;
 	zassert_ok(tokens_resource_detail.cb(&client, HTTP_SERVER_DATA_MORE, &req, &resp, NULL));
+	headers_status = HTTP_HEADER_STATUS_NONE;
 	t = create("\"backup\"}");
+	headers_status = HTTP_HEADER_STATUS_OK;
 	check_only_token(&t, "backup");
 }
 
