@@ -11,6 +11,7 @@
 #include <zephyr/sys/util.h>
 
 #include "http/auth.h"
+#include "http/session.h"
 #include "settings.h"
 
 LOG_MODULE_REGISTER(tank_http_users, LOG_LEVEL_INF);
@@ -198,7 +199,12 @@ static int users_handler(struct http_client_ctx *client, enum http_data_status s
 						 "{\"status\":\"error\",\"message\":\"%s\"}", len_err);
 					response_ctx->status = HTTP_400_BAD_REQUEST;
 				} else {
+					char sid[SESSION_ID_HEX_LEN + 1] = "";
+
 					result = openjbod_settings_update_user_password(username_start, password_start);
+					/* Even after a failed save, the new password is live in RAM. */
+					(void)http_get_cookie(client, "session", sid, sizeof(sid));
+					session_destroy_user(username_start, sid);
 					if (result == 0) {
 						snprintf(response_buffer, sizeof(response_buffer),
 							 "{\"status\":\"success\",\"message\":\"Password updated successfully\"}");
@@ -222,6 +228,8 @@ static int users_handler(struct http_client_ctx *client, enum http_data_status s
 
 				if (user_idx >= 0) {
 					result = openjbod_settings_delete_user(user_idx);
+					/* Even after a failed save, the user is gone from RAM. */
+					session_destroy_user(username_start, NULL);
 					if (result == 0) {
 						snprintf(response_buffer, sizeof(response_buffer),
 							 "{\"status\":\"success\",\"message\":\"User deleted successfully\"}");

@@ -7,8 +7,9 @@
 
 #include "settings.h"
 
-/* The only session the fake session store accepts, until it ends. */
+/* The sessions the fake store accepts: alice's, until it ends, and the admin's. */
 #define VICTIM_COOKIE "session=victim"
+#define ADMIN_COOKIE "session=admin"
 extern bool victim_logged_in;
 
 extern struct openjbod_settings stub_settings;

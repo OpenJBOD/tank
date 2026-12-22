@@ -597,7 +597,9 @@ paths:
       description: |
         `create` and `update` need `password` (8-64 characters); `create` also limits
         `username` to 1-31 characters. `update` changes the password of an existing
-        user. `delete` needs only `username`.
+        user and ends that user's sessions, except the one that made the change.
+        `delete` needs only `username` and ends all of that user's sessions. API
+        tokens do not belong to a user, so neither revokes them.
       requestBody:
         required: true
         content:

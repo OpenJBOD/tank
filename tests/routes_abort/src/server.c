@@ -713,6 +713,38 @@ ZTEST(server, test_login_that_ends_mid_body_is_401)
 	}
 }
 
+/* A request opened before its user's password changed must not complete after it. */
+ZTEST(server, test_open_request_ends_with_the_users_sessions)
+{
+	static const char label[] = "{\"label\":\"evil\"}";
+	static const char *const changes[] = {
+		"{\"action\":\"update\",\"username\":\"alice\",\"password\":\"password3\"}",
+		"{\"action\":\"delete\",\"username\":\"alice\"}",
+	};
+
+	ARRAY_FOR_EACH(changes, i) {
+		int fd = dial();
+		int admin = dial();
+
+		stub_reset();
+		strcpy(stub_settings.auth.users[0].username, "alice");
+		send_post(fd, "/api/tokens", VICTIM_COOKIE, strlen(label), "{\"label\"");
+		SETTLE();
+		send_post(admin, "/api/users", ADMIN_COOKIE, strlen(changes[i]), changes[i]);
+		zassert_equal(read_status(admin), 200);
+		put(fd, label + 8, strlen(label) - 8);
+
+		int code = read_status(fd);
+
+		TC_PRINT("change %zu: open token request got %d, %d tokens\n", i, code,
+			 token_creates);
+		hang_up(fd);
+		hang_up(admin);
+		zassert_equal(token_creates, 0, "token created after the change");
+		zassert_equal(code, 401);
+	}
+}
+
 /* HTTP/2: a 401 on the stream, then the connection is closed. */
 ZTEST(server, test_h2_without_login_is_401)
 {

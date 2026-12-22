@@ -51,7 +51,10 @@ void stub_reset(void)
 
 int session_validate(const char *id)
 {
-	return victim_logged_in && strcmp(id, "victim") == 0 ? 0 : -EACCES;
+	if (victim_logged_in && strcmp(id, "victim") == 0) {
+		return 0;
+	}
+	return strcmp(id, "admin") == 0 ? 0 : -EACCES;
 }
 
 int api_token_validate(const char *token) { return -EACCES; }
@@ -85,8 +88,8 @@ int openjbod_settings_create_user(const char *username, const char *password)
 	return 0;
 }
 
-int openjbod_settings_update_user_password(const char *u, const char *p) { return -1; }
-int openjbod_settings_delete_user(int idx) { return -1; }
+int openjbod_settings_update_user_password(const char *u, const char *p) { return 0; }
+int openjbod_settings_delete_user(int idx) { return 0; }
 
 /* fan/set and fan/calibrate */
 int emc2301_set_pwm_duty(uint8_t duty) { set_duty = duty; duty_sets++; return 0; }
@@ -133,6 +136,13 @@ int session_create(const char *username, char *out, size_t len)
 }
 
 void session_destroy(const char *id) { }
+
+void session_destroy_user(const char *username, const char *keep_id)
+{
+	if (strcmp(username, "alice") == 0 && (!keep_id || strcmp(keep_id, "victim") != 0)) {
+		victim_logged_in = false;
+	}
+}
 
 /* Referenced by handlers linked here; never called by these tests. */
 int emc2301_get_status(struct emc2301_data *data) { return -1; }
