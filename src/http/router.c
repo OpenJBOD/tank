@@ -1,7 +1,10 @@
 #include "http/router.h"
 
+#include <errno.h>
+
 #include <zephyr/logging/log.h>
 #include <zephyr/net/http/service.h>
+#include <zephyr/net/socket.h>
 #include <zephyr/sys/util.h>
 
 #include "certificate.h"
@@ -49,7 +52,7 @@ LOG_MODULE_REGISTER(tank_http_server, LOG_LEVEL_INF);
 	}
 
 /* Every page inlines its own CSS/JS at build time, so only the page documents are
- * served (no standalone /style.css, /*.js routes). The login page is public
+ * served (no standalone .css or .js routes). The login page is public
  * (pre-auth); the rest require a session.
  */
 #if defined(CONFIG_NET_HTTP_SERVICE) || defined(CONFIG_NET_HTTPS_SERVICE)
@@ -65,12 +68,27 @@ DEFINE_AUTH_STATIC_RESOURCE(users_html_gz, "text/html");
 DEFINE_AUTH_STATIC_RESOURCE(tokens_html_gz, "text/html");
 DEFINE_AUTH_STATIC_RESOURCE(firmware_html_gz, "text/html");
 DEFINE_AUTH_STATIC_RESOURCE(reset_html_gz, "text/html");
+
+/* Port 0 marks a disabled service. Zephyr would bind it to a random port. */
+static int service_socket_create(const struct http_service_desc *svc, int af, int proto)
+{
+	if (*svc->port == 0U) {
+		errno = EADDRNOTAVAIL;
+		return -1;
+	}
+
+	return zsock_socket(af, SOCK_STREAM, proto);
+}
+
+static const struct http_service_config service_config = {
+	.socket_create = service_socket_create,
+};
 #endif /* CONFIG_NET_HTTP_SERVICE || CONFIG_NET_HTTPS_SERVICE */
 
 #if defined(CONFIG_NET_HTTP_SERVICE)
 static uint16_t test_http_service_port = 80;
 HTTP_SERVICE_DEFINE(test_http_service, NULL, &test_http_service_port,
-	CONFIG_HTTP_SERVER_MAX_CLIENTS, 10, NULL, NULL, NULL);
+	CONFIG_HTTP_SERVER_MAX_CLIENTS, 10, NULL, NULL, &service_config);
 
 HTTP_RESOURCE_DEFINE(index_html_gz_resource, test_http_service, "/",
 	&index_html_gz_auth_resource_detail);
@@ -128,7 +146,7 @@ static const sec_tag_t sec_tag_list_verify_none[] = {
 
 static uint16_t test_https_service_port = CONFIG_NET_HTTPS_SERVER_SERVICE_PORT;
 HTTPS_SERVICE_DEFINE(test_https_service, NULL, &test_https_service_port,
-	CONFIG_HTTP_SERVER_MAX_CLIENTS, 10, NULL, NULL, NULL, sec_tag_list_verify_none,
+	CONFIG_HTTP_SERVER_MAX_CLIENTS, 10, NULL, NULL, &service_config, sec_tag_list_verify_none,
 	sizeof(sec_tag_list_verify_none));
 
 HTTP_RESOURCE_DEFINE(index_html_gz_resource_https, test_https_service, "/",
