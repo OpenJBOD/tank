@@ -141,6 +141,12 @@ int openjbod_settings_init(void);
 int openjbod_settings_load_all(void);
 int openjbod_settings_save_all(void);
 struct openjbod_settings *openjbod_settings_get(void);
+/* Range checks, 0 or -EINVAL. The setters below apply them; call them directly to
+ * check several sections before saving any. */
+int openjbod_settings_validate_network(const struct network_settings *net);
+int openjbod_settings_validate_power(const struct power_settings *power);
+int openjbod_settings_validate_http(const struct http_settings *http);
+int openjbod_settings_validate_environment(const struct environment_settings *environment);
 int openjbod_settings_set_network(const struct network_settings *net);
 int openjbod_settings_set_power(const struct power_settings *power);
 int openjbod_settings_set_auth(const struct auth_settings *auth);

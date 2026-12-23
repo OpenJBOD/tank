@@ -475,6 +475,8 @@ paths:
         Send any of the top-level groups. A group that is present is applied; fields
         missing from a present group keep their current value, except `fan_curve`
         when sent, which should carry all five points. Unknown keys are ignored.
+        Nothing is saved unless every group sent is valid, including the current
+        values of its missing fields.
         Changing `http` restarts the web server. Changing `console` takes effect
         after a reboot. The `fan_cal_*` fields are read-only. A body over 1023 bytes
         is answered with a plain `500`.
@@ -495,15 +497,16 @@ paths:
                   status: {type: string, const: settings_updated}
                   result: {type: string, const: success}
         "400":
-          description: Body is not valid JSON.
+          description: |
+            Body is not valid JSON, or a value is out of range. For a value out of range
+            `error` names the group, for example `Invalid environment settings`.
+            Nothing is saved.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/StatusError"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "500":
-          description: |
-            Saving failed, or `fan_external_timeout_s` is outside 0-86400 (JSON), or the
-            body was over 1023 bytes (plain text).
+          description: Saving failed (JSON), or the body was over 1023 bytes (plain text).
           content:
             application/json:
               schema: {$ref: "#/components/schemas/StatusError"}
@@ -1058,7 +1061,7 @@ components:
       required: [temperature, fan_percent]
       properties:
         temperature: {type: number, description: Degrees Celsius.}
-        fan_percent: {type: integer}
+        fan_percent: {type: integer, minimum: 0, maximum: 100}
     NetworkSettings:
       type: object
       properties:
@@ -1070,7 +1073,7 @@ components:
         hostname: {type: string}
         ipv6_mode: {type: string, enum: [disabled, slaac, dhcpv6, static]}
         ipv6_addr: {type: string}
-        ipv6_prefix_length: {type: integer}
+        ipv6_prefix_length: {type: integer, minimum: 1, maximum: 128}
         ipv6_gateway: {type: string}
         ipv6_dns1: {type: string}
     PowerSettings:
@@ -1078,16 +1081,17 @@ components:
       properties:
         ignore_power_switch: {type: boolean}
         on_boot: {type: boolean}
-        on_boot_delay: {type: integer}
+        on_boot_delay: {type: integer, minimum: 0, maximum: 4294967, description: Seconds.}
         follow_usb: {type: boolean}
-        follow_usb_delay: {type: integer}
+        follow_usb_delay: {type: integer, minimum: 0, maximum: 4294967, description: Seconds.}
     HttpSettings:
       type: object
+      description: The two ports must differ when both servers are enabled.
       properties:
         enable_http: {type: boolean}
         enable_https: {type: boolean}
-        http_port: {type: integer}
-        https_port: {type: integer}
+        http_port: {type: integer, minimum: 1, maximum: 65535}
+        https_port: {type: integer, minimum: 1, maximum: 65535}
         use_custom_certificates: {type: boolean}
     EnvironmentSettings:
       type: object
@@ -1101,21 +1105,22 @@ components:
           description: |
             Seconds without a successful `POST /api/fan/set` after which external fan
             control falls back to automatic control. 0 never expires. A value outside 0-86400
-            is rejected when saving, with a JSON `500`.
-        fan_update_interval_ms: {type: integer}
-        fan_hysteresis_percent: {type: integer}
-        primary_temp_source: {type: integer, description: "0 onboard probe, 1 header probe."}
+            is rejected when saving, with a `400`.
+        fan_update_interval_ms: {type: integer, minimum: 1000}
+        fan_hysteresis_percent: {type: integer, minimum: 0, maximum: 100}
+        primary_temp_source: {type: integer, minimum: 0, maximum: 1, description: "0 onboard probe, 1 header probe."}
         fan_curve:
           type: array
           minItems: 5
           maxItems: 5
+          description: Temperatures must not decrease from one point to the next.
           items: {$ref: "#/components/schemas/FanCurvePoint"}
-        fan_pwm_base_hz: {type: integer}
-        fan_pwm_divide: {type: integer}
-        fan_tach_pulses_per_rev: {type: integer}
-        fan_tach_edges: {type: integer}
-        fan_tach_range: {type: integer}
-        fan_min_drive_percent: {type: integer}
+        fan_pwm_base_hz: {type: integer, minimum: 0, description: The nearest supported frequency is used.}
+        fan_pwm_divide: {type: integer, minimum: 1, maximum: 255}
+        fan_tach_pulses_per_rev: {type: integer, minimum: 1, maximum: 4}
+        fan_tach_edges: {type: integer, enum: [0, 3, 5, 7, 9]}
+        fan_tach_range: {type: integer, enum: [1, 2, 4, 8]}
+        fan_min_drive_percent: {type: integer, minimum: 0, maximum: 100}
     ConsoleSettings:
       type: object
       properties:

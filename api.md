@@ -374,9 +374,9 @@ reported `active_source` fall back automatically if the selected probe is invali
 
 `environment.fan_external_timeout_s`: seconds without a successful `/api/fan/set`
 after which external fan control falls back to automatic control; `0` (default) never
-does, maximum `86400`. `POST /api/settings` answers 500 for an integer outside 0-86400,
-and 400 (`Invalid JSON body`) for a string, boolean, fraction or an integer outside the
-signed 32-bit range.
+does, maximum `86400`. `POST /api/settings` answers 400 for an integer outside 0-86400
+(`Invalid environment settings`), and for a string, boolean, fraction or an integer
+outside the signed 32-bit range (`Invalid JSON body`).
 
 `power.on_boot_delay` and `power.follow_usb_delay` are in seconds. `on_boot` runs once
 per MCU start, after `on_boot_delay`, and only ever turns the supply on. `follow_usb`
@@ -394,6 +394,10 @@ primary recovery console, so disable with care.
 This handles updating the device configuration. Note that even elements that are not actively used can be updated. For example, you can set `ip_addr` while `ip_method` is set to DHCP and it will still save.
 
 You can post either the full settings JSON body, or just the elements you wish to update.
+
+An out-of-range value is answered with 400 and an error naming the section, for example
+`{"status":"settings_error","error":"Invalid http settings"}`. Nothing is saved unless every
+section in the body is valid. `openapi.yaml` lists the ranges.
 
 Example Body:
 ```json
