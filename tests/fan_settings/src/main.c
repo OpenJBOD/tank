@@ -56,6 +56,7 @@ int settings_backend_init(void)
 }
 
 int http_check_auth(struct http_client_ctx *client) { return 0; }
+void http_send_auth_required_h2(struct http_client_ctx *client) { }
 void http_send_auth_required_response(struct http_response_ctx *response_ctx) { }
 void restart_http_server(void) { }
 int fan_control_apply_hw_config(void) { return 0; }

@@ -8,6 +8,7 @@
 
 #include <errno.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include <zephyr/kernel.h>
@@ -145,6 +146,23 @@ void session_destroy(const char *id)
 			memset(&sessions[i], 0, sizeof(sessions[i]));
 			LOG_INF("session destroyed (slot %d)", i);
 			break;
+		}
+	}
+	k_mutex_unlock(&session_lock);
+}
+
+void session_destroy_user(const char *username, const char *keep_id)
+{
+	if (keep_id && strlen(keep_id) != SESSION_ID_HEX_LEN) {
+		keep_id = NULL;
+	}
+
+	k_mutex_lock(&session_lock, K_FOREVER);
+	for (int i = 0; i < SESSION_MAX; i++) {
+		if (sessions[i].in_use && strcmp(sessions[i].username, username) == 0 &&
+		    (!keep_id || ct_streq(sessions[i].id, keep_id, SESSION_ID_HEX_LEN) != 0)) {
+			memset(&sessions[i], 0, sizeof(sessions[i]));
+			LOG_INF("session destroyed (slot %d)", i);
 		}
 	}
 	k_mutex_unlock(&session_lock);
