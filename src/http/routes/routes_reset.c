@@ -268,9 +268,15 @@ static int restore_handler(struct http_client_ctx *client, enum http_data_status
 		return 0;
 	}
 
-	/* Swap the temp file in for the live settings file, then reboot to reload it. */
-	fs_unlink(SETTINGS_PATH);
-	int rc = fs_rename(RESTORE_TMP_PATH, SETTINGS_PATH);
+	/* Swap the temp file in for the live settings file, then reboot to reload it.
+	 * It goes through SETTINGS_CMP_PATH, replacing any stale copy there, so that
+	 * the next boot can finish a swap cut short by a power loss.
+	 */
+	int rc = fs_rename(RESTORE_TMP_PATH, SETTINGS_CMP_PATH);
+
+	if (rc == 0) {
+		rc = fs_rename(SETTINGS_CMP_PATH, SETTINGS_PATH);
+	}
 
 	if (rc != 0) {
 		LOG_ERR("restore: rename failed: %d", rc);

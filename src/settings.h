@@ -31,6 +31,11 @@ extern "C" {
 #define CERTIFICATE_HEX_MAX_LEN 4096  /* Max certificate as hex string */
 #define PRIVATE_KEY_HEX_MAX_LEN 2048  /* Max private key as hex string */
 
+/* Complete copy that replaces the settings file. The name is the one the
+ * settings_file backend uses when it compacts.
+ */
+#define SETTINGS_CMP_PATH CONFIG_SETTINGS_FILE_PATH ".cmp"
+
 enum ip_method {
 	IP_METHOD_DHCP = 0,
 	IP_METHOD_STATIC = 1
