@@ -81,27 +81,14 @@ static void usb_sense_callback(const struct device *dev, struct gpio_callback *c
 	current_usb_state = (ret == 1);
 	last_usb_state = current_usb_state;
 
-	/* Cancel any pending work */
-	k_work_cancel_delayable(&usb_follow_work);
-
-	if (settings->power.follow_usb_delay == 0) {
-		/* No delay, take action immediately */
-		if (current_usb_state) {
-			LOG_INF("USB power detected - turning ATX power ON (immediate)");
-			sr_latch_set_on();
-		} else {
-			LOG_INF("USB power removed - turning ATX power OFF (immediate)");
-			sr_latch_set_off();
-		}
+	if (current_usb_state) {
+		LOG_INF("USB power detected - turning ATX power ON in %u seconds", settings->power.follow_usb_delay);
 	} else {
-		/* Schedule delayed action */
-		if (current_usb_state) {
-			LOG_INF("USB power detected - turning ATX power ON in %u seconds", settings->power.follow_usb_delay);
-		} else {
-			LOG_INF("USB power removed - turning ATX power OFF in %u seconds", settings->power.follow_usb_delay);
-		}
-		k_work_schedule(&usb_follow_work, K_SECONDS(settings->power.follow_usb_delay));
+		LOG_INF("USB power removed - turning ATX power OFF in %u seconds", settings->power.follow_usb_delay);
 	}
+
+	/* The latch pulse sleeps, so even without a delay it cannot run in this interrupt. */
+	k_work_reschedule(&usb_follow_work, K_SECONDS(settings->power.follow_usb_delay));
 }
 
 int usb_follow_init(void)
