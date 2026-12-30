@@ -1,0 +1,19 @@
+/ {
+	fstab {
+		compatible = "zephyr,fstab";
+
+		settings_fs: settings_fs {
+			compatible = "zephyr,fstab,fatfs";
+			mount-point = "/settings";
+			automount;
+			disk-access;
+		};
+	};
+
+	settings_disk {
+		compatible = "zephyr,ram-disk";
+		disk-name = "SETTINGS";
+		sector-size = <512>;
+		sector-count = <256>;
+	};
+};
