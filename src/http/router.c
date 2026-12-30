@@ -144,9 +144,34 @@ static const sec_tag_t sec_tag_list_verify_none[] = {
 	OPENJBOD_SERVER_CERTIFICATE_TAG,
 };
 
+/* Without a limit, Zephyr's TLS send waits for the peer forever. It holds the socket lock, so
+ * the inactivity timer then blocks the system work queue on it. A reply can make two timed out
+ * sends in a row before it gives up, so both must fit in the inactivity timeout.
+ */
+#define HTTPS_SEND_TIMEOUT_S 4
+BUILD_ASSERT(2 * HTTPS_SEND_TIMEOUT_S < CONFIG_HTTP_SERVER_CLIENT_INACTIVITY_TIMEOUT);
+
+static int https_socket_create(const struct http_service_desc *svc, int af, int proto)
+{
+	const struct zsock_timeval timeout = { .tv_sec = HTTPS_SEND_TIMEOUT_S };
+	int fd = service_socket_create(svc, af, proto);
+
+	/* Accepted sockets inherit this. */
+	if (fd >= 0 &&
+	    zsock_setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) < 0) {
+		LOG_ERR("HTTPS send timeout not set: %d", errno);
+	}
+
+	return fd;
+}
+
+static const struct http_service_config https_service_config = {
+	.socket_create = https_socket_create,
+};
+
 static uint16_t test_https_service_port = CONFIG_NET_HTTPS_SERVER_SERVICE_PORT;
 HTTPS_SERVICE_DEFINE(test_https_service, NULL, &test_https_service_port,
-	CONFIG_HTTP_SERVER_MAX_CLIENTS, 10, NULL, NULL, &service_config, sec_tag_list_verify_none,
+	CONFIG_HTTP_SERVER_MAX_CLIENTS, 10, NULL, NULL, &https_service_config, sec_tag_list_verify_none,
 	sizeof(sec_tag_list_verify_none));
 
 HTTP_RESOURCE_DEFINE(index_html_gz_resource_https, test_https_service, "/",
