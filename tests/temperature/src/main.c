@@ -107,4 +107,40 @@ ZTEST(temperature, test_boot_probe_does_not_overlap_a_read)
 		      atomic_get(&overlaps));
 }
 
+ZTEST(temperature, test_shorted_line_falls_back)
+{
+	struct temperature_data t;
+	const char *name;
+	float c;
+
+	header.celsius = 0;
+	zassert_ok(temperature_read(&t));
+	zassert_false(t.ds18b20_ext_valid);
+	zassert_ok(temperature_get_active(&t, TEMP_SOURCE_HEADER, &c, &name));
+	zassert_str_equal(name, "onboard");
+	zassert_equal(c, 30.0f);
+
+	onboard.celsius = 0;
+	zassert_ok(temperature_read(&t));
+	zassert_false(t.ds18b20_valid);
+	zassert_ok(temperature_get_active(&t, TEMP_SOURCE_ONBOARD, &c, &name));
+	zassert_str_equal(name, "rp2040");
+	zassert_equal(c, 40.0f);
+
+	/* The probe is used again once the line recovers. */
+	onboard.celsius = 30;
+	zassert_ok(temperature_read(&t));
+	zassert_true(t.ds18b20_valid);
+}
+
+ZTEST(temperature, test_readings_near_zero_stay_valid)
+{
+	struct temperature_data t;
+
+	onboard.celsius = -1;
+	header.celsius = 1;
+	zassert_ok(temperature_read(&t));
+	zassert_true(t.ds18b20_valid && t.ds18b20_ext_valid);
+}
+
 ZTEST_SUITE(temperature, NULL, NULL, before, NULL, NULL);
