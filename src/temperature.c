@@ -31,6 +31,11 @@ static struct temperature_data temp_cache;
 static bool temp_cache_valid;
 static K_MUTEX_DEFINE(temp_cache_lock);
 
+/* Zephyr's w1-gpio driver never initialises its bus mutex, so a thread that has to
+ * wait for it is never woken. Holding this lock keeps the driver's uncontended.
+ */
+static K_MUTEX_DEFINE(onewire_lock);
+
 void temperature_cache_store(const struct temperature_data *data)
 {
 	if (data == NULL) {
@@ -81,6 +86,7 @@ int temperature_init(void)
 	 */
 	ext_present = false;
 	if (ds18b20_ext_dev != NULL && device_is_ready(ds18b20_ext_dev)) {
+		k_mutex_lock(&onewire_lock, K_FOREVER);
 		/* sample_fetch waits for the conversion internally (no extra delay). */
 		if (sensor_sample_fetch(ds18b20_ext_dev) == 0) {
 			struct sensor_value v;
@@ -88,6 +94,7 @@ int temperature_init(void)
 				ext_present = true;
 			}
 		}
+		k_mutex_unlock(&onewire_lock);
 		LOG_INF("External (header) DS18B20: %s",
 			ext_present ? "detected" : "not present");
 	} else {
@@ -142,6 +149,8 @@ int temperature_read(struct temperature_data *temp_data)
 	temp_data->ds18b20_temp = 0.0f;
 	temp_data->rp2040_temp = 0.0f;
 	temp_data->ds18b20_ext_temp = 0.0f;
+
+	k_mutex_lock(&onewire_lock, K_FOREVER);
 
 	/* Read DS18B20 temperature. sensor_sample_fetch() already performs the
 	 * conversion AND waits the resolution-dependent conversion time internally
@@ -199,6 +208,8 @@ int temperature_read(struct temperature_data *temp_data)
 			LOG_WRN("Failed to fetch RP2040 sample: %d", ret);
 		}
 	}
+
+	k_mutex_unlock(&onewire_lock);
 	
 	if (!temp_data->ds18b20_valid && !temp_data->rp2040_valid &&
 	    !temp_data->ds18b20_ext_valid) {
