@@ -133,8 +133,23 @@ bool temperature_ext_present(void)
 	return ext_present;
 }
 
+/* A data line shorted to ground reads as an all-zero scratchpad, whose CRC is also
+ * zero, so the driver returns it as a good 0.0 C.
+ */
+static bool line_shorted(const struct sensor_value *val, bool *warned, const char *name)
+{
+	bool zero = val->val1 == 0 && val->val2 == 0;
+
+	if (zero && !*warned) {
+		LOG_WRN("%s DS18B20 reads exactly 0 C, ignoring it (data line shorted?)", name);
+	}
+	*warned = zero;
+	return zero;
+}
+
 int temperature_read(struct temperature_data *temp_data)
 {
+	static bool onboard_warned, header_warned;
 	int ret;
 	struct sensor_value temp_val;
 	
@@ -162,7 +177,7 @@ int temperature_read(struct temperature_data *temp_data)
 			ret = sensor_channel_get(ds18b20_dev, SENSOR_CHAN_AMBIENT_TEMP, &temp_val);
 			if (ret == 0) {
 				temp_data->ds18b20_temp = sensor_value_to_float(&temp_val);
-				temp_data->ds18b20_valid = true;
+				temp_data->ds18b20_valid = !line_shorted(&temp_val, &onboard_warned, "Onboard");
 				LOG_DBG("DS18B20 temperature: %.3f°C", (double)temp_data->ds18b20_temp);
 			} else {
 				LOG_WRN("Failed to get DS18B20 temperature: %d", ret);
@@ -181,7 +196,7 @@ int temperature_read(struct temperature_data *temp_data)
 			ret = sensor_channel_get(ds18b20_ext_dev, SENSOR_CHAN_AMBIENT_TEMP, &temp_val);
 			if (ret == 0) {
 				temp_data->ds18b20_ext_temp = sensor_value_to_float(&temp_val);
-				temp_data->ds18b20_ext_valid = true;
+				temp_data->ds18b20_ext_valid = !line_shorted(&temp_val, &header_warned, "Header");
 				LOG_DBG("External DS18B20 temperature: %.3f°C",
 					(double)temp_data->ds18b20_ext_temp);
 			} else {
