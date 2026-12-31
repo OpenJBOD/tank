@@ -584,6 +584,14 @@ static int configure_ipv6_mode(struct net_if *iface, struct openjbod_settings *s
 }
 #endif /* CONFIG_NET_IPV6 */
 
+/* The network stack drops TCP to an address that is its subnet's broadcast address. */
+static bool netmask_usable(uint32_t addr, uint32_t mask)
+{
+	uint32_t host_bits = ~mask;
+
+	return mask != 0 && (host_bits & (host_bits + 1)) == 0 && (addr | host_bits) != addr;
+}
+
 static int configure_static_ip(struct net_if *iface, struct openjbod_settings *settings)
 {
 	struct in_addr addr, netmask, gw, dns;
@@ -622,14 +630,20 @@ static int configure_static_ip(struct net_if *iface, struct openjbod_settings *s
 	uint32_t mask = ntohl(netmask.s_addr);
 	prefix_len = __builtin_popcount(mask);
 
-	/* Set IP address with prefix length */
+	/* Set IP address, with no expiry. It starts with the default /24 netmask. */
 	struct net_if_addr *if_addr = net_if_ipv4_addr_add(iface,
 							    &addr,
 							    NET_ADDR_MANUAL,
-							    prefix_len);
+							    0);
 	if (!if_addr) {
 		LOG_ERR("Failed to add IP address");
 		return -ENOMEM;
+	}
+	if (netmask_usable(ntohl(addr.s_addr), mask)) {
+		net_if_ipv4_set_netmask_by_addr(iface, &addr, &netmask);
+	} else {
+		LOG_WRN("Netmask %s does not fit %s, using 255.255.255.0",
+			settings->network.ip_mask, settings->network.ip_addr);
 	}
 
 	/* Set default gateway */

@@ -427,6 +427,13 @@ static int settings_handler(struct http_client_ctx *client, enum http_data_statu
 				apply_str(new_network.gw_addr, sizeof(new_network.gw_addr), sj.network.gw_addr);
 				apply_str(new_network.ip_mask, sizeof(new_network.ip_mask), sj.network.ip_mask);
 				apply_str(new_network.dns1, sizeof(new_network.dns1), sj.network.dns1);
+				/* Settings drop a blank value on load, which brings back the
+				 * default gateway.
+				 */
+				if (new_network.ip_method == IP_METHOD_STATIC &&
+				    new_network.gw_addr[0] == '\0') {
+					strcpy(new_network.gw_addr, "0.0.0.0");
+				}
 				if (sj.network.ipv6_mode) {
 					new_network.ipv6_mode = ipv6_mode_from_string(
 						sj.network.ipv6_mode, current->network.ipv6_mode);
