@@ -201,6 +201,12 @@ static bool fits(int32_t value, uint32_t max)
 	return value >= 0 && (uint32_t)value <= max;
 }
 
+/* Whether a parsed string fits its field, so that apply_str() does not cut it short. */
+static bool str_fits(const char *src, size_t cap)
+{
+	return src == NULL || strlen(src) < cap;
+}
+
 static int settings_handler(struct http_client_ctx *client, enum http_data_status status,
 			    const struct http_request_ctx *request_ctx,
 			    struct http_response_ctx *response_ctx, void *user_data)
@@ -443,6 +449,13 @@ static int settings_handler(struct http_client_ctx *client, enum http_data_statu
 				apply_str(new_network.ipv6_gateway, sizeof(new_network.ipv6_gateway), sj.network.ipv6_gateway);
 				apply_str(new_network.ipv6_dns1, sizeof(new_network.ipv6_dns1), sj.network.ipv6_dns1);
 				if (!fits(sj.network.ipv6_prefix_length, UINT8_MAX) ||
+				    !str_fits(sj.network.ip_addr, sizeof(new_network.ip_addr)) ||
+				    !str_fits(sj.network.gw_addr, sizeof(new_network.gw_addr)) ||
+				    !str_fits(sj.network.ip_mask, sizeof(new_network.ip_mask)) ||
+				    !str_fits(sj.network.dns1, sizeof(new_network.dns1)) ||
+				    !str_fits(sj.network.ipv6_addr, sizeof(new_network.ipv6_addr)) ||
+				    !str_fits(sj.network.ipv6_gateway, sizeof(new_network.ipv6_gateway)) ||
+				    !str_fits(sj.network.ipv6_dns1, sizeof(new_network.ipv6_dns1)) ||
 				    openjbod_settings_validate_network(&new_network) != 0) {
 					invalid = "network";
 				}
@@ -518,7 +531,7 @@ static int settings_handler(struct http_client_ctx *client, enum http_data_statu
 
 			/* Nothing is saved unless every submitted section is valid. */
 			if (invalid != NULL) {
-				LOG_WRN("Rejected out-of-range %s settings", invalid);
+				LOG_WRN("Rejected invalid %s settings", invalid);
 				snprintf(response_buffer, sizeof(response_buffer),
 					 "{\"status\":\"settings_error\",\"error\":\"Invalid %s settings\"}",
 					 invalid);

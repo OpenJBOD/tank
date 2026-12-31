@@ -498,7 +498,7 @@ paths:
                   result: {type: string, const: success}
         "400":
           description: |
-            Body is not valid JSON, or a value is out of range. For a value out of range
+            Body is not valid JSON, or a value is invalid. For an invalid value
             `error` names the group, for example `Invalid environment settings`.
             Nothing is saved.
           content:
@@ -1066,15 +1066,16 @@ components:
         fan_percent: {type: integer, minimum: 0, maximum: 100}
     NetworkSettings:
       type: object
+      description: An empty address means not set. A malformed one is rejected when saving.
       properties:
         ip_method: {type: string, enum: [dhcp, static]}
-        ip_addr: {type: string}
+        ip_addr: {type: string, description: "IPv4, required when `ip_method` is `static`."}
         gw_addr: {type: string, description: "With `static`, a blank value is stored as `0.0.0.0`: no gateway."}
-        ip_mask: {type: string}
+        ip_mask: {type: string, description: "Netmask without gaps, required when `ip_method` is `static`. `ip_addr` must not be the broadcast address of its subnet."}
         dns1: {type: string}
         hostname: {type: string}
         ipv6_mode: {type: string, enum: [disabled, slaac, dhcpv6, static]}
-        ipv6_addr: {type: string}
+        ipv6_addr: {type: string, description: "Required when `ipv6_mode` is `static`."}
         ipv6_prefix_length: {type: integer, minimum: 1, maximum: 128}
         ipv6_gateway: {type: string}
         ipv6_dns1: {type: string}
@@ -1088,7 +1089,8 @@ components:
         follow_usb_delay: {type: integer, minimum: 0, maximum: 4294967, description: Seconds.}
     HttpSettings:
       type: object
-      description: The two ports must differ when both servers are enabled.
+      description: |
+        At least one server must be enabled. The two ports must differ when both are.
       properties:
         enable_http: {type: boolean}
         enable_https: {type: boolean}

@@ -13,6 +13,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/fs/fs.h>
+#include <zephyr/net/net_ip.h>
 #include <zephyr/random/random.h>
 #include <psa/crypto.h>
 #include <zephyr/sys/base64.h>
@@ -789,8 +790,64 @@ static int save_str_if_changed(const char *key, const char *new_s, char *cur_s, 
 	return 0;
 }
 
+/* Blank is unset. Startup uses the same parser. */
+static bool addr_valid(sa_family_t family, const char *str, bool required)
+{
+	struct in6_addr addr;
+
+	if (str[0] == '\0') {
+		return !required;
+	}
+	return net_addr_pton(family, str, &addr) == 0;
+}
+
+/* The network stack drops TCP to an address that is its subnet's broadcast address. */
+static bool netmask_fits(const char *addr_str, const char *mask_str)
+{
+	struct in_addr addr;
+	struct in_addr mask;
+
+	return net_addr_pton(AF_INET, addr_str, &addr) == 0 &&
+	       net_addr_pton(AF_INET, mask_str, &mask) == 0 && mask.s_addr != 0 &&
+	       (addr.s_addr | ~mask.s_addr) != addr.s_addr;
+}
+
+static bool netmask_valid(const char *str, bool required)
+{
+	struct in_addr mask;
+	uint32_t host_bits;
+
+	if (str[0] == '\0') {
+		return !required;
+	}
+	if (net_addr_pton(AF_INET, str, &mask) != 0) {
+		return false;
+	}
+	/* The ones must be contiguous. */
+	host_bits = ~ntohl(mask.s_addr);
+	return (host_bits & (host_bits + 1)) == 0;
+}
+
 int openjbod_settings_validate_network(const struct network_settings *net)
 {
+	bool ipv4_static = net->ip_method == IP_METHOD_STATIC;
+
+	if (!addr_valid(AF_INET, net->ip_addr, ipv4_static) ||
+	    !netmask_valid(net->ip_mask, ipv4_static) ||
+	    (ipv4_static && !netmask_fits(net->ip_addr, net->ip_mask)) ||
+	    !addr_valid(AF_INET, net->gw_addr, false) ||
+	    !addr_valid(AF_INET, net->dns1, false)) {
+		LOG_ERR("Invalid IPv4 settings (address %s, mask %s, gateway %s, DNS %s)",
+			net->ip_addr, net->ip_mask, net->gw_addr, net->dns1);
+		return -EINVAL;
+	}
+	if (!addr_valid(AF_INET6, net->ipv6_addr, net->ipv6_mode == IPV6_MODE_STATIC) ||
+	    !addr_valid(AF_INET6, net->ipv6_gateway, false) ||
+	    !addr_valid(AF_INET6, net->ipv6_dns1, false)) {
+		LOG_ERR("Invalid IPv6 settings (address %s, gateway %s, DNS %s)",
+			net->ipv6_addr, net->ipv6_gateway, net->ipv6_dns1);
+		return -EINVAL;
+	}
 	if (net->ipv6_prefix_length < 1 || net->ipv6_prefix_length > 128) {
 		LOG_ERR("Invalid ipv6_prefix_length %u", net->ipv6_prefix_length);
 		return -EINVAL;
@@ -862,6 +919,10 @@ int openjbod_settings_set_power(const struct power_settings *power)
 
 int openjbod_settings_validate_http(const struct http_settings *http)
 {
+	if (!http->enable_http && !http->enable_https) {
+		LOG_ERR("HTTP and HTTPS cannot both be disabled");
+		return -EINVAL;
+	}
 	if (http->http_port == 0 || http->https_port == 0 ||
 	    (http->enable_http && http->enable_https && http->http_port == http->https_port)) {
 		LOG_ERR("Invalid ports (http %u, https %u)", http->http_port, http->https_port);

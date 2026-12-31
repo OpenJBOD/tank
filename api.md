@@ -400,9 +400,14 @@ This handles updating the device configuration. Note that even elements that are
 
 You can post either the full settings JSON body, or just the elements you wish to update.
 
-An out-of-range value is answered with 400 and an error naming the section, for example
+An invalid value is answered with 400 and an error naming the section, for example
 `{"status":"settings_error","error":"Invalid http settings"}`. Nothing is saved unless every
 section in the body is valid. `openapi.yaml` lists the ranges.
+
+Also invalid: `enable_http` and `enable_https` both `false`, a malformed address, and a
+netmask with gaps such as `255.0.255.0`. An empty address means not set. `ip_addr` and
+`ip_mask` must be set when `ip_method` is `static`, and `ip_addr` must not be the broadcast
+address of that subnet. `ipv6_addr` must be set when `ipv6_mode` is `static`.
 
 Example Body:
 ```json
