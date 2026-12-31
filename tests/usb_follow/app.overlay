@@ -1,0 +1,13 @@
+/ {
+	aliases {
+		usb-sense = &usb_sense;
+	};
+
+	gpio_keys {
+		compatible = "gpio-keys";
+
+		usb_sense: usb_sense {
+			gpios = <&gpio0 25 GPIO_ACTIVE_HIGH>;
+		};
+	};
+};

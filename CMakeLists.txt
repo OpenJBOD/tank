@@ -38,6 +38,7 @@ target_sources(app PRIVATE
   src/main.c
   src/eeprom_mac.c
   src/sr_latch.c
+  src/usb_follow.c
   src/status_led.c
   src/temperature.c
   src/emc2301.c
