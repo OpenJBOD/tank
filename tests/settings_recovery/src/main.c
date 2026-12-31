@@ -11,6 +11,8 @@
 #include "http/routes/routes_reset.h"
 #include "settings.h"
 
+void http_send_auth_required_h2(struct http_client_ctx *client) { }
+
 #define SETTINGS_PATH CONFIG_SETTINGS_FILE_PATH
 #define CMP_PATH      CONFIG_SETTINGS_FILE_PATH ".cmp"
 

@@ -64,6 +64,11 @@ int fan_control_apply_hw_config(void) { return 0; }
 
 struct openjbod_settings *openjbod_settings_get(void) { return &stub_settings; }
 
+int openjbod_settings_validate_network(const struct network_settings *net) { return 0; }
+int openjbod_settings_validate_power(const struct power_settings *power) { return 0; }
+int openjbod_settings_validate_http(const struct http_settings *http) { return 0; }
+int openjbod_settings_validate_environment(const struct environment_settings *env) { return 0; }
+
 int openjbod_settings_set_network(const struct network_settings *net)
 {
 	stub_settings.network = *net;
@@ -185,7 +190,12 @@ int fs_close(struct fs_file_t *f)
 int fs_unlink(const char *path) { return 0; }
 int fs_stat(const char *path, struct fs_dirent *entry) { return -ENOENT; }
 ssize_t fs_read(struct fs_file_t *f, void *ptr, size_t size) { return 0; }
-int fs_rename(const char *from, const char *to) { restores++; return 0; }
+/* A restore goes through settings.dat.cmp; count the step that applies it. */
+int fs_rename(const char *from, const char *to)
+{
+	restores += strcmp(to + strlen(to) - 4, ".dat") == 0;
+	return 0;
+}
 int openjbod_settings_reset_all(void) { return 0; }
 
 ssize_t fs_write(struct fs_file_t *f, const void *ptr, size_t size)
