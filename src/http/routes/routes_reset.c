@@ -202,25 +202,25 @@ static int restore_handler(struct http_client_ctx *client, enum http_data_status
 
 	ARG_UNUSED(user_data);
 
-	if (status == HTTP_SERVER_DATA_ABORTED) {
+	bool mine = owner == client;
+	int gate = http_body_gate(client, status, request_ctx, response_ctx,
+				  &settings_restore_resource_detail, &owner, &total);
+
+	if (gate == HTTP_BODY_START || (gate <= 0 && mine)) {
+		/* A new upload, or the end of an unfinished one: drop what is there. */
 		if (file_open) {
 			fs_close(&file);
 			fs_unlink(RESTORE_TMP_PATH);
 		}
 		file_open = false;
-		owner = NULL;
-		total = 0;
 		failed = false;
-		return 0;
 	}
 
-	if (owner == NULL) {
-		/* Start of a new upload: authenticate before touching the filesystem. */
-		if (http_check_auth(client) != 0) {
-			http_send_auth_required_response(response_ctx);
-			return 0;
-		}
+	if (gate <= 0) {
+		return gate;
+	}
 
+	if (gate == HTTP_BODY_START) {
 		fs_file_t_init(&file);
 		int rc = fs_open(&file, RESTORE_TMP_PATH,
 				 FS_O_CREATE | FS_O_WRITE | FS_O_TRUNC);
@@ -231,12 +231,6 @@ static int restore_handler(struct http_client_ctx *client, enum http_data_status
 			return 0;
 		}
 		file_open = true;
-		owner = client;
-		total = 0;
-		failed = false;
-	} else if (owner != client) {
-		respond_error(response_ctx, HTTP_409_CONFLICT, "another restore is in progress");
-		return 0;
 	}
 
 	if (!failed && request_ctx->data_len > 0) {
@@ -255,7 +249,6 @@ static int restore_handler(struct http_client_ctx *client, enum http_data_status
 
 	fs_close(&file);
 	file_open = false;
-	owner = NULL;
 
 	if (failed || total == 0) {
 		bool empty = (total == 0);

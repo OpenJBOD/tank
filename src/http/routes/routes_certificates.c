@@ -181,43 +181,15 @@ static int certificates_upload_handler(struct http_client_ctx *client, enum http
 	static char response_buffer[512];
 	static uint8_t upload_buffer[8192];
 	static size_t upload_cursor;
-	/* The accumulation buffer above is shared across all clients and the server
-	 * services them from one thread, so interleaved chunked uploads would
-	 * corrupt each other. Serialize by tracking the owning client.
-	 */
 	static struct http_client_ctx *upload_owner;
 
 	ARG_UNUSED(user_data);
 
-	if (status == HTTP_SERVER_DATA_FINAL) {
-		int auth_result = http_check_auth(client);
-		if (auth_result != 0) {
-			LOG_WRN("Authentication failed for certificate upload endpoint");
-			http_send_auth_required_response(response_ctx);
-			return 0;
-		}
-	}
+	int gate = http_body_gate(client, status, request_ctx, response_ctx,
+				  &certificates_upload_resource_detail, &upload_owner, &upload_cursor);
 
-	if (status == HTTP_SERVER_DATA_ABORTED) {
-		upload_cursor = 0;
-		upload_owner = NULL;
-		return 0;
-	}
-
-	/* Claim the buffer at the start of an upload; reject chunks that belong to a
-	 * different, concurrent upload. (At cursor==0 any stale owner is replaced.)
-	 */
-	if (upload_cursor == 0) {
-		upload_owner = client;
-	} else if (upload_owner != client) {
-		LOG_WRN("Rejected concurrent certificate upload");
-		snprintf(response_buffer, sizeof(response_buffer),
-			 "{\"success\":false,\"message\":\"Another certificate upload is in progress\"}");
-		response_ctx->status = HTTP_409_CONFLICT;
-		response_ctx->body = response_buffer;
-		response_ctx->body_len = strlen(response_buffer);
-		response_ctx->final_chunk = true;
-		return 0;
+	if (gate <= 0) {
+		return gate;
 	}
 
 	if (request_ctx->data_len + upload_cursor > sizeof(upload_buffer) - 1) {

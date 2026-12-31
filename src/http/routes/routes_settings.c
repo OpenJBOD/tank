@@ -202,20 +202,21 @@ static int settings_handler(struct http_client_ctx *client, enum http_data_statu
 	static char response_buffer[2048];
 	static char post_payload_buf[1024];
 	static size_t cursor;
+	static struct http_client_ctx *owner;
 	enum http_method method = client->method;
 
 	ARG_UNUSED(user_data);
 
 	LOG_DBG("Settings handler status %d, method %d", status, method);
 
-	if (method == HTTP_GET && status == HTTP_SERVER_DATA_FINAL) {
-		int auth_result = http_check_auth(client);
-		if (auth_result != 0) {
-			LOG_WRN("Authentication failed for settings endpoint");
-			http_send_auth_required_response(response_ctx);
-			return 0;
-		}
+	int gate = http_body_gate(client, status, request_ctx, response_ctx,
+				  &settings_resource_detail, &owner, &cursor);
 
+	if (gate <= 0) {
+		return gate;
+	}
+
+	if (method == HTTP_GET && status == HTTP_SERVER_DATA_FINAL) {
 		struct openjbod_settings *current = openjbod_settings_get();
 
 		int written = snprintf(response_buffer, sizeof(response_buffer),
@@ -332,16 +333,6 @@ static int settings_handler(struct http_client_ctx *client, enum http_data_statu
 		response_ctx->body_len = strlen(response_buffer);
 		response_ctx->final_chunk = true;
 	} else if (method == HTTP_POST) {
-		if (status == HTTP_SERVER_DATA_FINAL) {
-			int auth_result = http_check_auth(client);
-			if (auth_result != 0) {
-				LOG_WRN("Authentication failed for settings endpoint");
-				http_send_auth_required_response(response_ctx);
-				cursor = 0;
-				return 0;
-			}
-		}
-
 		if (request_ctx->data_len + cursor > sizeof(post_payload_buf) - 1) {
 			cursor = 0;
 			return -ENOMEM;

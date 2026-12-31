@@ -10,10 +10,13 @@ There are two ways to authenticate; **HTTP Basic auth has been removed**
   requests. There is no `WWW-Authenticate` challenge, so browsers use the `/login`
   page instead of the native credential popup. Protected HTML pages requested without
   a session return `302 Found` → `/login`; protected API calls without auth return
-  `401` (JSON, no challenge). Sessions are in-RAM and reset on reboot.
+  `401` (JSON, no challenge). Sessions are in-RAM and reset on reboot. Changing a
+  user's password ends that user's sessions, except the one that made the change;
+  deleting a user ends all of them.
 - **Bearer API token (scripts):** `Authorization: Bearer <token>`. Create/revoke
   tokens at `/tokens` (web UI) or `/api/tokens`; they persist across reboots and are
-  stored hashed. This replaces `curl -u user:pass`.
+  stored hashed. This replaces `curl -u user:pass`. A token does not belong to a user:
+  it keeps working after a password change or a user delete, until it is revoked.
 
 Public endpoints (no auth): `/login`, `/api/login`, `/api/logout`. Every other
 endpoint (including `/api/device_info`) requires authentication.

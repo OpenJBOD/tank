@@ -11,6 +11,7 @@
 #include <zephyr/sys/util.h>
 
 #include "http/auth.h"
+#include "http/session.h"
 #include "settings.h"
 
 LOG_MODULE_REGISTER(tank_http_users, LOG_LEVEL_INF);
@@ -61,24 +62,18 @@ static int users_handler(struct http_client_ctx *client, enum http_data_status s
 	static char response_buffer[2048];
 	static char post_payload_buf[512];
 	static size_t cursor;
+	static struct http_client_ctx *owner;
 	enum http_method method = client->method;
 
 	ARG_UNUSED(user_data);
 
 	LOG_DBG("Users handler status %d, method %d", status, method);
 
-	if (status == HTTP_SERVER_DATA_FINAL) {
-		int auth_result = http_check_auth(client);
-		if (auth_result != 0) {
-			LOG_WRN("Authentication failed for users endpoint");
-			http_send_auth_required_response(response_ctx);
-			return 0;
-		}
-	}
+	int gate = http_body_gate(client, status, request_ctx, response_ctx,
+				  &users_resource_detail, &owner, &cursor);
 
-	if (status == HTTP_SERVER_DATA_ABORTED) {
-		cursor = 0;
-		return 0;
+	if (gate <= 0) {
+		return gate;
 	}
 
 	if (method == HTTP_GET) {
@@ -117,30 +112,17 @@ static int users_handler(struct http_client_ctx *client, enum http_data_status s
 			response_ctx->final_chunk = true;
 		}
 	} else if (method == HTTP_POST) {
-		if (status == HTTP_SERVER_DATA_MORE) {
-			if (cursor + request_ctx->data_len >= sizeof(post_payload_buf)) {
-				LOG_WRN("POST data too large");
-				response_ctx->status = HTTP_413_PAYLOAD_TOO_LARGE;
-				response_ctx->final_chunk = true;
-				cursor = 0;
-				return 0;
-			}
-			memcpy(post_payload_buf + cursor, request_ctx->data, request_ctx->data_len);
-			cursor += request_ctx->data_len;
+		if (cursor + request_ctx->data_len >= sizeof(post_payload_buf)) {
+			LOG_WRN("POST data too large");
+			response_ctx->status = HTTP_413_PAYLOAD_TOO_LARGE;
+			response_ctx->final_chunk = true;
+			cursor = 0;
+			return 0;
 		}
+		memcpy(post_payload_buf + cursor, request_ctx->data, request_ctx->data_len);
+		cursor += request_ctx->data_len;
 
 		if (status == HTTP_SERVER_DATA_FINAL) {
-			if (cursor == 0 && request_ctx->data_len > 0) {
-				if (request_ctx->data_len >= sizeof(post_payload_buf)) {
-					LOG_WRN("POST data too large in final chunk");
-					response_ctx->status = HTTP_413_PAYLOAD_TOO_LARGE;
-					response_ctx->final_chunk = true;
-					return 0;
-				}
-				memcpy(post_payload_buf, request_ctx->data, request_ctx->data_len);
-				cursor = request_ctx->data_len;
-			}
-
 			post_payload_buf[cursor] = '\0';
 			cursor = 0;
 
@@ -204,7 +186,12 @@ static int users_handler(struct http_client_ctx *client, enum http_data_status s
 						 "{\"status\":\"error\",\"message\":\"%s\"}", len_err);
 					response_ctx->status = HTTP_400_BAD_REQUEST;
 				} else {
+					char sid[SESSION_ID_HEX_LEN + 1] = "";
+
 					result = openjbod_settings_update_user_password(username_start, password_start);
+					/* Even after a failed save, the new password is live in RAM. */
+					(void)http_get_cookie(client, "session", sid, sizeof(sid));
+					session_destroy_user(username_start, sid);
 					if (result == 0) {
 						snprintf(response_buffer, sizeof(response_buffer),
 							 "{\"status\":\"success\",\"message\":\"Password updated successfully\"}");
@@ -228,6 +215,8 @@ static int users_handler(struct http_client_ctx *client, enum http_data_status s
 
 				if (user_idx >= 0) {
 					result = openjbod_settings_delete_user(user_idx);
+					/* Even after a failed save, the user is gone from RAM. */
+					session_destroy_user(username_start, NULL);
 					if (result == 0) {
 						snprintf(response_buffer, sizeof(response_buffer),
 							 "{\"status\":\"success\",\"message\":\"User deleted successfully\"}");

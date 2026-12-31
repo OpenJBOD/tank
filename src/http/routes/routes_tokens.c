@@ -114,18 +114,11 @@ static int tokens_handler(struct http_client_ctx *client, enum http_data_status 
 
 	ARG_UNUSED(user_data);
 
-	if (status == HTTP_SERVER_DATA_ABORTED) {
-		cursor = 0;
-		owner = NULL;
-		return 0;
-	}
+	int gate = http_body_gate(client, status, request_ctx, response_ctx,
+				  &tokens_resource_detail, &owner, &cursor);
 
-	if (cursor == 0) {
-		owner = client;
-	} else if (owner != client) {
-		respond_json(response_ctx, HTTP_409_CONFLICT,
-			     "{\"success\":false,\"message\":\"busy\"}", 35);
-		return 0;
+	if (gate <= 0) {
+		return gate;
 	}
 
 	if (request_ctx->data_len + cursor < sizeof(payload)) {
@@ -141,12 +134,6 @@ static int tokens_handler(struct http_client_ctx *client, enum http_data_status 
 	size_t len = cursor;
 
 	cursor = 0;
-	owner = NULL;
-
-	if (http_check_auth(client) != 0) {
-		http_send_auth_required_response(response_ctx);
-		return 0;
-	}
 
 	switch (client->method) {
 	case HTTP_GET: {

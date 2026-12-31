@@ -39,4 +39,10 @@ int session_validate(const char *id);
 /** Destroy (revoke) a session by id. No-op if not found. */
 void session_destroy(const char *id);
 
+/**
+ * Destroy every session of a user, for a password change or a deleted user.
+ * @param keep_id  a session id to leave alive, or NULL
+ */
+void session_destroy_user(const char *username, const char *keep_id);
+
 #endif /* TANK_HTTP_SESSION_H_ */
