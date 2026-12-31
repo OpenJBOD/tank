@@ -81,6 +81,10 @@ int openjbod_settings_set_power(const struct power_settings *power)
 int openjbod_settings_set_http(const struct http_settings *http) { return 0; }
 int openjbod_settings_set_environment(const struct environment_settings *env) { return 0; }
 int openjbod_settings_set_console(const struct console_settings *console) { return 0; }
+int openjbod_settings_validate_network(const struct network_settings *net) { return 0; }
+int openjbod_settings_validate_power(const struct power_settings *power) { return 0; }
+int openjbod_settings_validate_http(const struct http_settings *http) { return 0; }
+int openjbod_settings_validate_environment(const struct environment_settings *env) { return 0; }
 
 int openjbod_settings_create_user(const char *username, const char *password)
 {
@@ -185,7 +189,12 @@ int fs_close(struct fs_file_t *f)
 int fs_unlink(const char *path) { return 0; }
 int fs_stat(const char *path, struct fs_dirent *entry) { return -ENOENT; }
 ssize_t fs_read(struct fs_file_t *f, void *ptr, size_t size) { return 0; }
-int fs_rename(const char *from, const char *to) { restores++; return 0; }
+/* A restore renames twice, through the .cmp copy: count the one onto the settings file. */
+int fs_rename(const char *from, const char *to)
+{
+	restores += strcmp(to, CONFIG_SETTINGS_FILE_PATH) == 0;
+	return 0;
+}
 int openjbod_settings_reset_all(void) { return 0; }
 
 ssize_t fs_write(struct fs_file_t *f, const void *ptr, size_t size)
