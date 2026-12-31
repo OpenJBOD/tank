@@ -53,6 +53,12 @@ static void respond_json(struct http_response_ctx *response_ctx, enum http_statu
 	response_ctx->final_chunk = true;
 }
 
+static void respond_literal(struct http_response_ctx *response_ctx, enum http_status status,
+			    const char *body)
+{
+	respond_json(response_ctx, status, body, strlen(body));
+}
+
 struct list_ctx {
 	char *buf;
 	size_t cap;
@@ -157,13 +163,13 @@ static int tokens_handler(struct http_client_ctx *client, enum http_data_status 
 		int rc = api_token_create(req.label ? req.label : "token", token, sizeof(token));
 
 		if (rc == -ENOSPC) {
-			respond_json(response_ctx, HTTP_409_CONFLICT,
-				     "{\"success\":false,\"message\":\"token limit reached\"}", 51);
+			respond_literal(response_ctx, HTTP_409_CONFLICT,
+					"{\"success\":false,\"message\":\"token limit reached\"}");
 			break;
 		}
 		if (rc != 0) {
-			respond_json(response_ctx, HTTP_500_INTERNAL_SERVER_ERROR,
-				     "{\"success\":false,\"message\":\"create failed\"}", 44);
+			respond_literal(response_ctx, HTTP_500_INTERNAL_SERVER_ERROR,
+					"{\"success\":false,\"message\":\"create failed\"}");
 			break;
 		}
 
@@ -186,7 +192,7 @@ static int tokens_handler(struct http_client_ctx *client, enum http_data_status 
 
 		if (get_query_param(client->url_buffer, "id", id, sizeof(id))) {
 			api_token_destroy(id);
-			respond_json(response_ctx, HTTP_200_OK, "{\"success\":true}", 16);
+			respond_literal(response_ctx, HTTP_200_OK, "{\"success\":true}");
 			break;
 		}
 
@@ -195,17 +201,17 @@ static int tokens_handler(struct http_client_ctx *client, enum http_data_status 
 		if (len > 0 && json_obj_parse((char *)payload, len, delete_descr,
 					      ARRAY_SIZE(delete_descr), &req) >= 0 && req.id) {
 			api_token_destroy(req.id);
-			respond_json(response_ctx, HTTP_200_OK, "{\"success\":true}", 16);
+			respond_literal(response_ctx, HTTP_200_OK, "{\"success\":true}");
 			break;
 		}
 
-		respond_json(response_ctx, HTTP_400_BAD_REQUEST,
-			     "{\"success\":false,\"message\":\"missing id\"}", 41);
+		respond_literal(response_ctx, HTTP_400_BAD_REQUEST,
+				"{\"success\":false,\"message\":\"missing id\"}");
 		break;
 	}
 	default:
-		respond_json(response_ctx, HTTP_405_METHOD_NOT_ALLOWED,
-			     "{\"success\":false}", 17);
+		respond_literal(response_ctx, HTTP_405_METHOD_NOT_ALLOWED,
+				"{\"success\":false}");
 		break;
 	}
 
