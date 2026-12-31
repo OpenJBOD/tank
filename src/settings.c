@@ -5,6 +5,7 @@
  */
 
 #include <errno.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -765,9 +766,18 @@ static int save_str_if_changed(const char *key, const char *new_s, char *cur_s, 
 	return 0;
 }
 
+int openjbod_settings_validate_network(const struct network_settings *net)
+{
+	if (net->ipv6_prefix_length < 1 || net->ipv6_prefix_length > 128) {
+		LOG_ERR("Invalid ipv6_prefix_length %u", net->ipv6_prefix_length);
+		return -EINVAL;
+	}
+	return 0;
+}
+
 int openjbod_settings_set_network(const struct network_settings *net)
 {
-	if (!net) {
+	if (!net || openjbod_settings_validate_network(net) != 0) {
 		return -EINVAL;
 	}
 
@@ -792,9 +802,23 @@ int openjbod_settings_set_network(const struct network_settings *net)
 	return 0;
 }
 
+/* K_SECONDS() multiplies in 32 bits: a longer delay wraps to a short one. */
+#define POWER_DELAY_MAX_S (UINT32_MAX / MSEC_PER_SEC)
+
+int openjbod_settings_validate_power(const struct power_settings *power)
+{
+	if (power->on_boot_delay > POWER_DELAY_MAX_S ||
+	    power->follow_usb_delay > POWER_DELAY_MAX_S) {
+		LOG_ERR("Invalid power delay (on_boot %u, follow_usb %u)",
+			power->on_boot_delay, power->follow_usb_delay);
+		return -EINVAL;
+	}
+	return 0;
+}
+
 int openjbod_settings_set_power(const struct power_settings *power)
 {
-	if (!power) {
+	if (!power || openjbod_settings_validate_power(power) != 0) {
 		return -EINVAL;
 	}
 
@@ -813,9 +837,19 @@ int openjbod_settings_set_power(const struct power_settings *power)
 	return 0;
 }
 
+int openjbod_settings_validate_http(const struct http_settings *http)
+{
+	if (http->http_port == 0 || http->https_port == 0 ||
+	    (http->enable_http && http->enable_https && http->http_port == http->https_port)) {
+		LOG_ERR("Invalid ports (http %u, https %u)", http->http_port, http->https_port);
+		return -EINVAL;
+	}
+	return 0;
+}
+
 int openjbod_settings_set_http(const struct http_settings *http)
 {
-	if (!http) {
+	if (!http || openjbod_settings_validate_http(http) != 0) {
 		return -EINVAL;
 	}
 
@@ -1191,22 +1225,16 @@ int openjbod_settings_create_user(const char *username, const char *password)
 	return user_idx;
 }
 
-int openjbod_settings_set_environment(const struct environment_settings *environment)
+/* The web UI's minimum. 0 would spin the fan control thread. */
+#define FAN_UPDATE_INTERVAL_MIN_MS 1000
+
+int openjbod_settings_validate_environment(const struct environment_settings *environment)
 {
-	if (!environment) {
-		return -EINVAL;
-	}
-
-	struct environment_settings *cur = &current_settings.environment;
-	int rc;
-
 	if (environment->fan_external_timeout_s > FAN_EXTERNAL_TIMEOUT_MAX_S) {
 		LOG_ERR("Invalid fan_external_timeout_s %u", environment->fan_external_timeout_s);
 		return -EINVAL;
 	}
 
-	/* Fan hardware fields: validate once here so every caller (HTTP, shell,
-	 * calibration) is checked the same way. */
 	if (environment->fan_pwm_divide == 0 ||
 	    environment->fan_tach_pulses_per_rev < 1 || environment->fan_tach_pulses_per_rev > 4 ||
 	    (environment->fan_tach_edges != 0 && environment->fan_tach_edges != 3 &&
@@ -1221,6 +1249,38 @@ int openjbod_settings_set_environment(const struct environment_settings *environ
 			environment->fan_tach_range, environment->fan_min_drive_percent);
 		return -EINVAL;
 	}
+
+	if (environment->fan_update_interval_ms < FAN_UPDATE_INTERVAL_MIN_MS ||
+	    environment->fan_hysteresis_percent > 100 ||
+	    environment->primary_temp_source > TEMP_SRC_HEADER) {
+		LOG_ERR("Invalid fan control settings (interval %u, hysteresis %u, source %u)",
+			environment->fan_update_interval_ms, environment->fan_hysteresis_percent,
+			environment->primary_temp_source);
+		return -EINVAL;
+	}
+
+	/* Fan control walks the points in order. Equal temperatures make a step. */
+	for (int i = 0; i < 5; i++) {
+		const struct fan_curve_point *p = &environment->fan_curve[i];
+
+		if (!isfinite(p->temperature) || p->fan_percent > 100 ||
+		    (i > 0 && p->temperature < p[-1].temperature)) {
+			LOG_ERR("Invalid fan curve point %d", i);
+			return -EINVAL;
+		}
+	}
+
+	return 0;
+}
+
+int openjbod_settings_set_environment(const struct environment_settings *environment)
+{
+	if (!environment || openjbod_settings_validate_environment(environment) != 0) {
+		return -EINVAL;
+	}
+
+	struct environment_settings *cur = &current_settings.environment;
+	int rc;
 
 	if ((rc = save_blob_if_changed("environment/use_external_fan_control", &environment->use_external_fan_control, &cur->use_external_fan_control, sizeof(cur->use_external_fan_control))) != 0 ||
 	    (rc = save_blob_if_changed("environment/fan_external_timeout_s", &environment->fan_external_timeout_s, &cur->fan_external_timeout_s, sizeof(cur->fan_external_timeout_s))) != 0 ||
