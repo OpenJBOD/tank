@@ -657,11 +657,34 @@ static int console_settings_export(int (*cb)(const char *name, const void *value
 
 static int ensure_default_user(void);
 
+/* Replacing the settings file removes the old one before the rename. A power cut
+ * between the two leaves only the copy, which is complete by then.
+ */
+static void recover_settings_file(void)
+{
+	struct fs_dirent ent;
+
+	if (fs_stat(CONFIG_SETTINGS_FILE_PATH, &ent) != -ENOENT ||
+	    fs_stat(SETTINGS_CMP_PATH, &ent) != 0) {
+		return;
+	}
+
+	int rc = fs_rename(SETTINGS_CMP_PATH, CONFIG_SETTINGS_FILE_PATH);
+
+	if (rc) {
+		LOG_ERR("Failed to recover settings from %s: %d", SETTINGS_CMP_PATH, rc);
+	} else {
+		LOG_WRN("Settings recovered from %s", SETTINGS_CMP_PATH);
+	}
+}
+
 int openjbod_settings_init(void)
 {
 	int rc;
 
 	LOG_INF("Initializing settings with FATFS file backend");
+
+	recover_settings_file();
 
 	rc = settings_subsys_init();
 	if (rc) {
@@ -1358,7 +1381,14 @@ int openjbod_settings_set_console(const struct console_settings *console)
 
 int openjbod_settings_reset_all(void)
 {
-	int rc = fs_unlink(CONFIG_SETTINGS_FILE_PATH);
+	/* First, or the next boot would recover the old settings from it. */
+	int rc = fs_unlink(SETTINGS_CMP_PATH);
+	if (rc < 0 && rc != -ENOENT) {
+		LOG_ERR("Failed to remove %s: %d", SETTINGS_CMP_PATH, rc);
+		return rc;
+	}
+
+	rc = fs_unlink(CONFIG_SETTINGS_FILE_PATH);
 	if (rc < 0 && rc != -ENOENT) {
 		LOG_ERR("Failed to remove %s: %d", CONFIG_SETTINGS_FILE_PATH, rc);
 		return rc;
