@@ -174,6 +174,8 @@ built-in die sensor.
 `active_source` is the probe actually used after fallback (onboard → header →
 rp2040, depending on which are valid), and `active_temperature` is its reading.
 `ds18b20_ext.present` reflects whether the header probe was detected at boot.
+A DS18B20 reading of exactly 0 °C is reported as not valid, because a data line
+shorted to ground reads that way.
 
 Response:
 ```json
