@@ -1,0 +1,21 @@
+/ {
+	aliases {
+		ds18b20 = &onboard;
+		ds18b20-ext = &header;
+	};
+
+	onboard: onboard {
+		compatible = "vnd,temp-onboard";
+		status = "okay";
+	};
+
+	header: header {
+		compatible = "vnd,temp-header";
+		status = "okay";
+	};
+
+	die_temp: die-temp {
+		compatible = "vnd,temp-die";
+		status = "okay";
+	};
+};
